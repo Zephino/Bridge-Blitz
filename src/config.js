@@ -1,4 +1,4 @@
-export const GAME_VERSION = '00.05.00';
+export const GAME_VERSION = '00.06.00';
 
 export const BRIDGE = {
   WIDTH: 11.2,
@@ -199,9 +199,25 @@ export const WEAPONS = {
     maxRange: 34,
     tier: 5,
   },
+  tesla: {
+    id: 'tesla',
+    name: 'TESLA COIL',
+    color: 0x3ef0ff,
+    fireRate: 4.8,
+    damage: 26,
+    pellets: 1,
+    spread: 0.025,
+    bulletSpeed: 96,
+    bulletSize: 0.17,
+    pierce: 1,
+    splash: 0,
+    chainCount: 4,
+    chainRadius: 5.5,
+    tier: 5,
+  },
 };
 
-export const WEAPON_DROP_POOL = ['smg', 'shotgun', 'sniper', 'plasma', 'minigun', 'flamethrower'];
+export const WEAPON_DROP_POOL = ['smg', 'shotgun', 'sniper', 'plasma', 'minigun', 'flamethrower', 'tesla'];
 
 export const RUN_PERKS = [
   { id: 'crit', icon: '🎯', name: 'Crit Mastery', desc: '+20% Critical Hit chance (2× damage).' },
@@ -444,6 +460,18 @@ export const UPGRADES = [
     desc: 'Unlock & equip AoE burning Flamethrower at start.',
     maxLevel: 1,
     baseCost: 950,
+    costMult: 1,
+    effectText: (lvl) => (lvl ? 'Unlocked' : 'Locked'),
+  },
+  {
+    id: 'unlockTesla',
+    tab: 'armory',
+    type: 'weapon',
+    weaponId: 'tesla',
+    name: 'Start Weapon: Tesla Coil',
+    desc: 'Unlock & equip Chain-Lightning Tesla Coil at start.',
+    maxLevel: 1,
+    baseCost: 1100,
     costMult: 1,
     effectText: (lvl) => (lvl ? 'Unlocked' : 'Locked'),
   },

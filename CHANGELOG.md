@@ -1,5 +1,14 @@
 # Changelog
 
+## Version 00.06.00
+Date: 2026-12-25
+
+### Changes
+- **Golden Cargo Container & Escort Auto-Turret:** Added ribbed golden shipping containers topped with a glowing ring and spinning turret; breaking one deploys an autonomous **Escort Auto-Turret** for 18s that tracks and sprays the nearest enemies (stacks with your Mech!).
+- **Staggered Multiplier Gate Chains (`×2 → ×3/×4`) & Blue Recruit Orbs:** Added sequential multiplier combos followed by rows of glowing floating **Blue Recruit Orbs** that you scoop up on contact for instant `+1` reinforcements.
+- **Concrete Funnel Barriers:** Added beveled half-lane concrete roadblocks that deflect your squad into S-curve choke points without unfair insta-kills.
+- **New Weapon — ⚡ Tesla Coil:** Added a high-voltage chain-lightning gun whose bolts jump to up to 4 nearby zombies on every hit, ripping through Crimson Carpet Hordes (drops in Weapon Bubbles, Target Giants, and unlockable in the Armory — 56 total coin items).
+
 ## Version 00.05.00
 Date: 2026-12-25
 

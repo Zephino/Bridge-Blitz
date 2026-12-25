@@ -51,6 +51,14 @@ class SoundFX {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
       osc.start(now);
       osc.stop(now + 0.15);
+    } else if (weaponId === 'tesla') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1180, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.09);
+      gain.gain.setValueAtTime(0.065, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+      osc.start(now);
+      osc.stop(now + 0.095);
     } else if (weaponId === 'flamethrower') {
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(160 + Math.random() * 55, now);

@@ -86,6 +86,13 @@ const MAT = {
   footRingGold: new THREE.MeshBasicMaterial({ color: 0xffe047, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
   brassGear: new THREE.MeshStandardMaterial({ color: 0xc9963b, metalness: 0.6, roughness: 0.35 }),
   carpetZombie: new THREE.MeshStandardMaterial({ color: 0xc9242b, roughness: 0.75 }),
+  goldContainer: new THREE.MeshStandardMaterial({ color: 0xd4a234, metalness: 0.45, roughness: 0.4 }),
+  goldGlowRing: new THREE.MeshBasicMaterial({ color: 0xffe86b, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+  barrierConcrete: new THREE.MeshStandardMaterial({ color: 0x767f8a, roughness: 0.78, metalness: 0.15 }),
+  barrierTop: new THREE.MeshStandardMaterial({ color: 0x9aa4b0, roughness: 0.65 }),
+  recruitOrb: new THREE.MeshStandardMaterial({ color: 0x25a8ff, emissive: 0x1070d6, emissiveIntensity: 0.55, roughness: 0.2 }),
+  turretBody: new THREE.MeshStandardMaterial({ color: 0x2b3952, metalness: 0.65, roughness: 0.3 }),
+  turretAccent: new THREE.MeshBasicMaterial({ color: 0x45f2ff }),
 };
 
 function makeRoadTexture() {
@@ -852,6 +859,135 @@ export function createWeaponBubbleMesh(weaponId, hp) {
   updateHp(hp);
 
   group.userData = { updateHp, gunGroup, radius: 1.55 };
+  return group;
+}
+
+export function createGoldContainerMesh(hp) {
+  const group = new THREE.Group();
+  const w = 4.3;
+  const h = 2.6;
+  const d = 2.8;
+
+  // Ribbed golden shipping container (like the "6" gold container in the screenshot!)
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const frontMat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.35, roughness: 0.45 });
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    [MAT.goldContainer, MAT.goldContainer, MAT.goldContainer, MAT.goldContainer, frontMat, MAT.goldContainer]
+  );
+  box.position.y = h * 0.5;
+  group.add(box);
+
+  // Glowing golden halo on top
+  const halo = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.38, 24), MAT.goldGlowRing);
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = h + 0.06;
+  group.add(halo);
+
+  // Spinning mini Gatling Auto-Turret preview on top!
+  const turretPreview = createAutoTurretMesh();
+  turretPreview.scale.setScalar(0.82);
+  turretPreview.position.y = h + 0.1;
+  group.add(turretPreview);
+
+  function updateHp(curHp) {
+    ctx.fillStyle = '#c99426';
+    ctx.fillRect(0, 0, 512, 320);
+
+    // Corrugated container ribs
+    for (let x = 22; x < 490; x += 42) {
+      ctx.fillStyle = 'rgba(255, 224, 128, 0.25)';
+      ctx.fillRect(x, 18, 16, 284);
+      ctx.fillStyle = 'rgba(92, 60, 10, 0.32)';
+      ctx.fillRect(x + 16, 18, 12, 284);
+    }
+
+    ctx.strokeStyle = '#ffdf78';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, 498, 306);
+
+    ctx.font = '900 165px Impact, "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 18;
+    ctx.strokeStyle = '#291704';
+    ctx.strokeText(String(Math.max(0, Math.ceil(curHp))), 256, 168);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(Math.max(0, Math.ceil(curHp))), 256, 168);
+    tex.needsUpdate = true;
+  }
+
+  updateHp(hp);
+  group.userData = { updateHp, turretPreview, width: w, depth: d };
+  return group;
+}
+
+export function createAutoTurretMesh() {
+  const group = new THREE.Group();
+
+  const base = new THREE.Mesh(GEO.cyl, MAT.turretBody);
+  base.scale.set(1.25, 0.45, 1.25);
+  base.position.y = 0.22;
+  group.add(base);
+
+  const head = new THREE.Group();
+  head.position.y = 0.85;
+
+  const housing = new THREE.Mesh(GEO.box, MAT.turretBody);
+  housing.scale.set(0.95, 0.65, 1.15);
+  head.add(housing);
+
+  const core = new THREE.Mesh(GEO.box, MAT.turretAccent);
+  core.scale.set(0.55, 0.22, 1.18);
+  core.position.y = 0.16;
+  head.add(core);
+
+  for (const sx of [-0.28, 0.28]) {
+    const barrel = new THREE.Mesh(GEO.cyl, MAT.gunMetal);
+    barrel.scale.set(0.16, 1.25, 0.16);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(sx, 0, -0.85);
+    head.add(barrel);
+  }
+
+  const muzzle = new THREE.Mesh(GEO.cone, MAT.muzzleFlash);
+  muzzle.scale.set(0.32, 0.75, 0.32);
+  muzzle.rotation.x = -Math.PI / 2;
+  muzzle.position.set(0, 0, -1.65);
+  muzzle.visible = false;
+  head.add(muzzle);
+
+  group.add(head);
+  group.userData = { head, muzzle, flashTimer: 0 };
+  return group;
+}
+
+export function createRecruitOrbMesh() {
+  const mesh = new THREE.Mesh(GEO.sphere, MAT.recruitOrb);
+  mesh.scale.setScalar(0.68);
+  mesh.position.y = 0.75;
+  return mesh;
+}
+
+export function createFunnelBarrierMesh(width = 4.2, depth = 2.4) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(GEO.box, MAT.barrierConcrete);
+  body.scale.set(width, 1.75, depth);
+  body.position.y = 0.875;
+  group.add(body);
+
+  const cap = new THREE.Mesh(GEO.box, MAT.barrierTop);
+  cap.scale.set(width + 0.1, 0.22, depth + 0.1);
+  cap.position.y = 1.78;
+  group.add(cap);
+
+  group.userData = { width, depth };
   return group;
 }
 

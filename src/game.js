@@ -18,6 +18,10 @@ import {
   createMechCrateMesh,
   createBarrelMesh,
   createWeaponBubbleMesh,
+  createGoldContainerMesh,
+  createAutoTurretMesh,
+  createRecruitOrbMesh,
+  createFunnelBarrierMesh,
   createTargetGiantMesh,
   createRailCardMesh,
   createTelegraphMesh,
@@ -55,12 +59,15 @@ export class BridgeBlitzGame {
       barrels: [],
       bubbles: [],
       railCards: [],
+      orbs: [],
+      barriers: [],
       bullets: [],
       particles: [],
       telegraphs: [],
     };
 
     this.mechMesh = null;
+    this.turretMesh = null;
     this.orbitalBeam = null;
 
     this.resetRunState();
@@ -214,10 +221,13 @@ export class BridgeBlitzGame {
     this.entities.barrels = [];
     this.entities.bubbles = [];
     this.entities.railCards = [];
+    this.entities.orbs = [];
+    this.entities.barriers = [];
     this.entities.bullets = [];
     this.entities.particles = [];
     this.entities.telegraphs = [];
     this.mechMesh = null;
+    this.turretMesh = null;
     this.orbitalBeam = null;
   }
 
@@ -233,6 +243,8 @@ export class BridgeBlitzGame {
     this.fireCooldown = 0;
     this.mechTimer = 0;
     this.mechFireCooldown = 0;
+    this.turretTimer = 0;
+    this.turretFireCooldown = 0;
 
     // Aegis Shield, Field Medic & Second Wind
     this.shieldCharges = this.modifiers.shieldHits || 0;
@@ -390,6 +402,18 @@ export class BridgeBlitzGame {
     sfx.playPowerup();
     this.addShake(0.3, 0.35);
     this.callbacks.onToast?.('🤖 MECH DEPLOYED!');
+  }
+
+  deployAutoTurret(duration = 18) {
+    this.turretTimer = Math.max(this.turretTimer, 0) + duration;
+    if (!this.turretMesh) {
+      this.turretMesh = createAutoTurretMesh();
+      this.turretMesh.position.set(this.playerX, 0, BRIDGE.PLAYER_Z - 0.8);
+      this.worldGroup.add(this.turretMesh);
+    }
+    sfx.playPowerup();
+    this.addShake(0.22, 0.22);
+    this.callbacks.onToast?.('🔫 AUTO-TURRET DEPLOYED!');
   }
 
   // Centralized squad damage handler with Energy Aegis Shield & Second Wind Protocol
@@ -624,6 +648,63 @@ export class BridgeBlitzGame {
     const leftX = -BRIDGE.HALF_WIDTH * 0.5;
     const rightX = BRIDGE.HALF_WIDTH * 0.5;
 
+    // 25% chance: Staggered Multiplier Chain (×2 -> ×3/×4 + Blue Recruit Orbs + opposite Concrete Funnel!)
+    if (Math.random() < 0.25 && this.squadCount < 55) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const laneX = side * (BRIDGE.HALF_WIDTH * 0.5);
+      const oppX = -laneX;
+
+      const g1Mesh = createGateMesh('mul', 2);
+      g1Mesh.position.set(laneX, 0, BRIDGE.SPAWN_Z + 5);
+      this.worldGroup.add(g1Mesh);
+      this.entities.gates.push({
+        mesh: g1Mesh,
+        op: 'mul',
+        value: 2,
+        stat: null,
+        label: null,
+        x: laneX,
+        width: g1Mesh.userData.width,
+        shotAccum: 0,
+        hitsPerStep: 999,
+        sliding: false,
+        triggered: false,
+      });
+
+      const secondMult = Math.random() < 0.65 ? 3 : 4;
+      const g2Mesh = createGateMesh('mul', secondMult);
+      g2Mesh.position.set(laneX, 0, BRIDGE.SPAWN_Z - 7);
+      this.worldGroup.add(g2Mesh);
+      this.entities.gates.push({
+        mesh: g2Mesh,
+        op: 'mul',
+        value: secondMult,
+        stat: null,
+        label: null,
+        x: laneX,
+        width: g2Mesh.userData.width,
+        shotAccum: 0,
+        hitsPerStep: 999,
+        sliding: false,
+        triggered: false,
+      });
+
+      // Row of 6 floating Blue Recruit Orbs right behind the second gate!
+      for (let k = 0; k < 6; k++) {
+        const orb = createRecruitOrbMesh();
+        orb.position.set(laneX - 1.75 + k * 0.7, 0.75, BRIDGE.SPAWN_Z - 11.5);
+        this.worldGroup.add(orb);
+        this.entities.orbs.push({ mesh: orb, value: 1 });
+      }
+
+      // Sleek Concrete Funnel Barrier on the opposite lane creating an S-curve choke point
+      const barrier = createFunnelBarrierMesh(4.4, 2.4);
+      barrier.position.set(oppX, 0, BRIDGE.SPAWN_Z - 16);
+      this.worldGroup.add(barrier);
+      this.entities.barriers.push({ mesh: barrier, x: oppX, width: 4.4, depth: 2.4 });
+      return;
+    }
+
     const negVal = -(2 + Math.floor(Math.random() * 4));
     const rollRight = Math.random();
 
@@ -696,9 +777,25 @@ export class BridgeBlitzGame {
     const x = side * (BRIDGE.HALF_WIDTH * 0.5);
 
     const featRoll = Math.random();
-    if (featRoll < 0.35) {
+    if (featRoll < 0.28) {
+      // Golden Cargo Shipping Container with spinning Auto-Turret on top!
+      const cHp = Math.round((180 + this.stageNum * 95) * Math.min(diff, 4.2));
+      const cMesh = createGoldContainerMesh(cHp);
+      cMesh.position.set(x, 0, BRIDGE.SPAWN_Z);
+      this.worldGroup.add(cMesh);
+      this.entities.crates.push({
+        mesh: cMesh,
+        hp: cHp,
+        maxHp: cHp,
+        x,
+        width: cMesh.userData.width,
+        depth: cMesh.userData.depth,
+        reward: 'turret',
+        isGoldContainer: true,
+      });
+    } else if (featRoll < 0.54) {
       // Giant Bullseye Target Blocker (sitting colossus with 2x center bullseye & MK-3 super weapon!)
-      const rewardWeaponId = Math.random() < 0.5 ? 'flamethrower' : 'minigun';
+      const rewardWeaponId = Math.random() < 0.5 ? 'flamethrower' : 'tesla';
       const wName = WEAPONS[rewardWeaponId].name;
       const giantHp = Math.round((420 + this.stageNum * 220) * Math.min(diff, 4.8));
       const giantMesh = createTargetGiantMesh(giantHp, wName);
@@ -854,6 +951,8 @@ export class BridgeBlitzGame {
           pierce: def.pierce + evoPierce + this.runBuffs.extraPierce,
           splash,
           burnDps: def.burnDps ? def.burnDps * this.modifiers.damageMult * this.runBuffs.dmgMult * evoDmgMult : 0,
+          chainCount: def.chainCount || 0,
+          chainRadius: def.chainRadius || 0,
           originZ,
           maxRange: def.maxRange || 130,
           hitSet: new Set(),
@@ -901,6 +1000,83 @@ export class BridgeBlitzGame {
         this.damageZombie(i, damage, bypassShield, false);
       }
     }
+  }
+
+  // Tesla Coil Chain Lightning: arcs to up to chainCount nearby zombies!
+  applyChainLightning(startX, startZ, primaryZmb, damage, chainCount, chainRadius) {
+    const hit = new Set([primaryZmb]);
+    let curX = startX;
+    let curZ = startZ;
+    const rSq = chainRadius * chainRadius;
+
+    for (let hop = 0; hop < chainCount; hop++) {
+      let bestIdx = -1;
+      let bestDist = rSq;
+      for (let i = 0; i < this.entities.zombies.length; i++) {
+        const zmb = this.entities.zombies[i];
+        if (!zmb || hit.has(zmb)) continue;
+        const dx = zmb.mesh.position.x - curX;
+        const dz = zmb.mesh.position.z - curZ;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDist) {
+          bestDist = d2;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx === -1) break;
+      const target = this.entities.zombies[bestIdx];
+      hit.add(target);
+      const tx = target.mesh.position.x;
+      const tz = target.mesh.position.z;
+      this.spawnParticles((curX + tx) * 0.5, 1.2, (curZ + tz) * 0.5, 0x3ef0ff, 2, 4);
+      this.spawnParticles(tx, 1.2, tz, 0xb8fbff, 3, 5);
+      this.damageZombie(bestIdx, damage * 0.78, true, false);
+      curX = tx;
+      curZ = tz;
+      if (this.state !== 'playing') break;
+    }
+  }
+
+  fireAutoTurret() {
+    if (!this.turretMesh || this.entities.zombies.length === 0) return;
+    const pos = this.turretMesh.position;
+    let nearest = null;
+    let bestD = Infinity;
+    for (const zmb of this.entities.zombies) {
+      if (zmb.mesh.position.z > pos.z + 1) continue;
+      const dx = zmb.mesh.position.x - pos.x;
+      const dz = zmb.mesh.position.z - pos.z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) {
+        bestD = d;
+        nearest = zmb;
+      }
+    }
+    let vx = 0;
+    let vz = -86;
+    if (nearest) {
+      const dx = nearest.mesh.position.x - pos.x;
+      const dz = nearest.mesh.position.z - pos.z;
+      const len = Math.hypot(dx, dz) || 1;
+      vx = (dx / len) * 86;
+      vz = (dz / len) * 86;
+      this.turretMesh.userData.head.rotation.y = Math.atan2(-dx, -dz);
+    }
+    const bMesh = createBulletMesh(0x45f2ff, 0.16);
+    bMesh.position.set(pos.x, 1.0, pos.z - 0.8);
+    this.worldGroup.add(bMesh);
+    this.entities.bullets.push({
+      mesh: bMesh,
+      vx,
+      vz,
+      damage: 24 * this.modifiers.damageMult * this.runBuffs.dmgMult,
+      pierce: 1 + this.runBuffs.extraPierce,
+      splash: 0,
+      hitSet: new Set(),
+    });
+    this.turretMesh.userData.muzzle.visible = true;
+    this.turretMesh.userData.flashTimer = 0.045;
+    sfx.playShot('smg');
   }
 
   damageZombie(index, rawAmount, isSplash = false, showNumber = true) {
@@ -1162,6 +1338,36 @@ export class BridgeBlitzGame {
       }
     }
 
+    // Update Escort Auto-Turret
+    if (this.turretTimer > 0 && this.turretMesh) {
+      this.turretTimer -= dt;
+      const turretTargetX = THREE.MathUtils.clamp(
+        this.playerX + (this.playerX >= 0 ? -2.2 : 2.2),
+        -BRIDGE.PLAYABLE_HALF_X + 0.3,
+        BRIDGE.PLAYABLE_HALF_X - 0.3
+      );
+      this.turretMesh.position.x = THREE.MathUtils.lerp(this.turretMesh.position.x, turretTargetX, Math.min(1, dt * 8));
+      this.turretMesh.position.z = BRIDGE.PLAYER_Z - 0.85;
+
+      const tud = this.turretMesh.userData;
+      if (tud.flashTimer > 0) {
+        tud.flashTimer -= dt;
+        if (tud.flashTimer <= 0) tud.muzzle.visible = false;
+      }
+
+      this.turretFireCooldown -= dt;
+      if (this.turretFireCooldown <= 0) {
+        this.turretFireCooldown = 0.14;
+        this.fireAutoTurret();
+      }
+
+      if (this.turretTimer <= 0) {
+        this.worldGroup.remove(this.turretMesh);
+        this.turretMesh = null;
+        this.callbacks.onToast?.('AUTO-TURRET EXPIRED');
+      }
+    }
+
     // Auto-fire squad weapons
     const def = WEAPONS[this.weaponId] || WEAPONS.rifle;
     const evoRofMult = this.weaponTier === 3 ? 1.3 : this.weaponTier === 2 ? 1.15 : 1;
@@ -1283,6 +1489,10 @@ export class BridgeBlitzGame {
               zi = Math.min(zi, this.entities.zombies.length);
             } else {
               this.damageZombie(zi, b.damage, false, true);
+              if (b.chainCount > 0 && this.state === 'playing') {
+                this.applyChainLightning(bx, bz, zmb, b.damage, b.chainCount, b.chainRadius);
+                zi = Math.min(zi, this.entities.zombies.length);
+              }
             }
             sfx.playHit();
             b.pierce -= 1;
@@ -1346,6 +1556,8 @@ export class BridgeBlitzGame {
                 sfx.playPowerup();
                 this.addShake(0.42, 0.42);
                 this.callbacks.onToast?.(`🎯 TARGET DOWN! ${WEAPONS[cr.rewardWeaponId].name} MK-3!`);
+              } else if (cr.reward === 'turret') {
+                this.deployAutoTurret(18);
               } else {
                 this.deployMech();
               }
@@ -1520,6 +1732,9 @@ export class BridgeBlitzGame {
     for (let i = this.entities.crates.length - 1; i >= 0; i--) {
       const cr = this.entities.crates[i];
       cr.mesh.position.z += scrollSpeed * dt;
+      if (cr.mesh.userData.turretPreview) {
+        cr.mesh.userData.turretPreview.rotation.y += dt * 2.2;
+      }
       cr.mesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 14));
 
       if (
@@ -1578,6 +1793,51 @@ export class BridgeBlitzGame {
         disposeDynamicTextures(rc.mesh);
         this.worldGroup.remove(rc.mesh);
         this.entities.railCards.splice(i, 1);
+      }
+    }
+
+    // Update Floating Blue Recruit Orbs (scoop up by running through them!)
+    for (let i = this.entities.orbs.length - 1; i >= 0; i--) {
+      const orb = this.entities.orbs[i];
+      orb.mesh.position.z += scrollSpeed * dt;
+      orb.mesh.position.y = 0.72 + Math.sin(this.elapsed * 6 + i) * 0.16;
+
+      const dx = orb.mesh.position.x - this.playerX;
+      const dz = orb.mesh.position.z - BRIDGE.PLAYER_Z;
+      if (dx * dx + dz * dz <= 3.6) {
+        this.squadCount = Math.min(250, this.squadCount + orb.value);
+        this.syncSoldierMeshes();
+        sfx.playGateTick(4, false);
+        this.spawnParticles(orb.mesh.position.x, 0.9, orb.mesh.position.z, 0x38c8ff, 5, 5);
+        this.worldGroup.remove(orb.mesh);
+        this.entities.orbs.splice(i, 1);
+        continue;
+      }
+
+      if (orb.mesh.position.z > BRIDGE.DESPAWN_Z) {
+        this.worldGroup.remove(orb.mesh);
+        this.entities.orbs.splice(i, 1);
+      }
+    }
+
+    // Update Concrete Funnel Barriers (smoothly deflect squad into the open lane!)
+    for (let i = this.entities.barriers.length - 1; i >= 0; i--) {
+      const bar = this.entities.barriers[i];
+      bar.mesh.position.z += scrollSpeed * dt;
+
+      if (
+        Math.abs(bar.mesh.position.z - BRIDGE.PLAYER_Z) < bar.depth * 0.5 + 1.0 &&
+        Math.abs(this.playerX - bar.x) < bar.width * 0.5 + 0.65
+      ) {
+        const pushDir = bar.x < 0 ? 1 : -1;
+        const safeX = bar.x + pushDir * (bar.width * 0.5 + 0.75);
+        this.playerX = THREE.MathUtils.clamp(safeX, -BRIDGE.PLAYABLE_HALF_X, BRIDGE.PLAYABLE_HALF_X);
+        this.targetX = this.playerX;
+      }
+
+      if (bar.mesh.position.z > BRIDGE.DESPAWN_Z) {
+        this.worldGroup.remove(bar.mesh);
+        this.entities.barriers.splice(i, 1);
       }
     }
 

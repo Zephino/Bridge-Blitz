@@ -74,11 +74,13 @@ const ui = {
   shopCrateResult: $('shop-crate-result'),
   shopList: $('shop-list'),
   btnCloseShop: $('btn-close-shop'),
+  btnCloseShopX: $('btn-close-shop-x'),
   btnResetSave: $('btn-reset-save'),
 
   boardOverlay: $('board-overlay'),
   boardList: $('board-list'),
   btnCloseBoard: $('btn-close-board'),
+  btnCloseBoardX: $('btn-close-board-x'),
 
   pauseOverlay: $('pause-overlay'),
   btnResume: $('btn-resume'),
@@ -492,7 +494,16 @@ ui.btnResultShop.addEventListener('click', () => {
 });
 
 ui.btnCloseShop.addEventListener('click', () => showMenu());
+ui.btnCloseShopX.addEventListener('click', () => showMenu());
+ui.shopOverlay.addEventListener('click', (e) => {
+  if (e.target === ui.shopOverlay) showMenu();
+});
+
 ui.btnCloseBoard.addEventListener('click', () => showMenu());
+ui.btnCloseBoardX.addEventListener('click', () => showMenu());
+ui.boardOverlay.addEventListener('click', (e) => {
+  if (e.target === ui.boardOverlay) showMenu();
+});
 
 ui.btnResetSave.addEventListener('click', () => {
   if (window.confirm('Reset all coins, stage progress, leaderboard, and upgrades?')) {

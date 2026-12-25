@@ -117,9 +117,12 @@
       <div class="panel shop-panel">
         <div class="panel-header">
           <h2>ARMORY &amp; SHOP</h2>
-          <div class="hud-pill coin-pill">
-            <span>🪙</span>
-            <span id="shop-coins">0</span>
+          <div class="panel-header-right">
+            <div class="hud-pill coin-pill">
+              <span>🪙</span>
+              <span id="shop-coins">0</span>
+            </div>
+            <button id="btn-close-shop-x" class="icon-btn modal-x" aria-label="Close shop">✕</button>
           </div>
         </div>
         <div id="shop-tabs" class="shop-tabs"></div>
@@ -138,6 +141,7 @@
       <div class="panel shop-panel">
         <div class="panel-header">
           <h2>🏆 ENDLESS TOP 10</h2>
+          <button id="btn-close-board-x" class="icon-btn modal-x" aria-label="Close leaderboard">✕</button>
         </div>
         <p class="shop-note">Your best local Endless survival runs.</p>
         <div id="board-list" class="board-list"></div>

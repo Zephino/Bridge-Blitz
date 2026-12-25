@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 00.03.01
+Date: 2026-12-24
+
+### Changes
+- **Mobile Fix:** Fixed Armory & Shop and Leaderboard being trapped on mobile—moved `touch-action: none` strictly onto the game canvas so shop lists scroll smoothly with touch, constrained modal height to `100dvh` with safe-area insets so the `BACK` button stays on-screen, added top-right `✕` close buttons, and enabled tap-outside-to-close.
+- **Mobile HUD Polish:** Added responsive compact wrapping for narrow phone screens (`<= 560px`).
+
 ## Version 00.03.00
 Date: 2026-12-24
 

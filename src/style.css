@@ -21,6 +21,7 @@ html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-dark);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -31,14 +32,15 @@ body {
   position: relative;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
-  touch-action: none;
 }
 
 #game-canvas {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
   cursor: ew-resize;
 }
 
@@ -84,7 +86,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 14px 16px 18px;
+  padding: calc(12px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
 }
 
 .hud-top {
@@ -555,9 +557,24 @@ body {
 .shop-panel {
   text-align: left;
   width: min(540px, 100%);
-  max-height: 92vh;
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-x {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 800;
 }
 
 .shop-tabs {
@@ -643,8 +660,14 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  margin-bottom: 16px;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  margin-bottom: 14px;
+  padding-right: 2px;
 }
 
 .shop-item,
@@ -759,3 +782,71 @@ body {
 }
 
 .gold-text { color: #ffd35c; }
+
+/* Mobile compact layout */
+@media (max-width: 560px) {
+  .overlay {
+    padding: 10px;
+  }
+  .panel {
+    padding: 16px 14px;
+    border-radius: 16px;
+  }
+  .hud-top {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hud-center {
+    order: 3;
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+  .stage-label {
+    font-size: 10px;
+  }
+  .hud-pill {
+    padding: 5px 10px;
+    font-size: 14px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+  .hud-bottom {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .weapon-badge,
+  .mech-badge,
+  .score-badge {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .orbital-btn {
+    min-width: 118px;
+    height: 36px;
+    font-size: 11px;
+  }
+  .shop-tabs {
+    gap: 5px;
+    margin: 6px 0 8px;
+  }
+  .shop-tab {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+  .shop-item {
+    padding: 9px 10px;
+    gap: 8px;
+  }
+  .shop-item-info h3 {
+    font-size: 13.5px;
+  }
+  .btn-buy,
+  .btn-equip {
+    min-width: 82px;
+    padding: 8px 9px;
+    font-size: 12px;
+  }
+}

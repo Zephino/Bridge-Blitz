@@ -1,4 +1,4 @@
-export const GAME_VERSION = '00.03.00';
+export const GAME_VERSION = '00.03.01';
 
 export const BRIDGE = {
   WIDTH: 11.2,

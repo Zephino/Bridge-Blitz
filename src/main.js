@@ -1,5 +1,12 @@
-import { UPGRADES, getUpgradeCost } from './config.js';
-import { loadSave, persistSave, resetSave, buyUpgrade, getPlayerModifiers } from './save.js';
+import { GAME_VERSION, UPGRADES, getUpgradeCost } from './config.js';
+import {
+  loadSave,
+  persistSave,
+  resetSave,
+  buyUpgrade,
+  recordEndlessRun,
+  getPlayerModifiers,
+} from './save.js';
 import { sfx } from './audio.js';
 import { BridgeBlitzGame } from './game.js';
 
@@ -11,10 +18,13 @@ sfx.setMuted(save.muted);
 let lastRunMode = 'stage';
 let lastRunStage = save.highestStage;
 let toastTimeout = null;
+let activePopups = 0;
 
 const ui = {
+  popupLayer: $('popup-layer'),
   hud: $('hud'),
   hudSquad: $('hud-squad'),
+  hudCombo: $('hud-combo'),
   hudCoins: $('hud-coins'),
   hudStageLabel: $('hud-stage-label'),
   hudProgressBar: $('hud-progress-bar'),
@@ -24,23 +34,35 @@ const ui = {
   bossBarWrap: $('boss-bar-wrap'),
   bossName: $('boss-name'),
   bossHpFill: $('boss-hp-fill'),
+  btnOrbital: $('btn-orbital'),
+  orbitalFill: $('orbital-fill'),
+  orbitalLabel: $('orbital-label'),
   toast: $('toast-banner'),
   btnMute: $('btn-mute'),
   btnPause: $('btn-pause'),
 
   menuOverlay: $('menu-overlay'),
+  menuVersion: $('menu-version'),
   menuCoins: $('menu-coins'),
   menuStage: $('menu-stage'),
   menuBest: $('menu-best'),
   btnPlayStage: $('btn-play-stage'),
   btnPlayEndless: $('btn-play-endless'),
   btnOpenShop: $('btn-open-shop'),
+  btnOpenBoard: $('btn-open-board'),
+
+  perkOverlay: $('perk-overlay'),
+  perkChoices: $('perk-choices'),
 
   shopOverlay: $('shop-overlay'),
   shopCoins: $('shop-coins'),
   shopList: $('shop-list'),
   btnCloseShop: $('btn-close-shop'),
   btnResetSave: $('btn-reset-save'),
+
+  boardOverlay: $('board-overlay'),
+  boardList: $('board-list'),
+  btnCloseBoard: $('btn-close-board'),
 
   pauseOverlay: $('pause-overlay'),
   btnResume: $('btn-resume'),
@@ -51,12 +73,30 @@ const ui = {
   resultBadge: $('result-badge'),
   resultTitle: $('result-title'),
   resKills: $('res-kills'),
+  resPeak: $('res-peak'),
   resScore: $('res-score'),
   resCoins: $('res-coins'),
   btnNextAction: $('btn-next-action'),
   btnResultShop: $('btn-result-shop'),
   btnResultMenu: $('btn-result-menu'),
 };
+
+ui.menuVersion.textContent = `v${GAME_VERSION}`;
+
+function spawnPopup(x, y, text, kind) {
+  if (activePopups > 28) return;
+  activePopups += 1;
+  const el = document.createElement('div');
+  el.className = `pop-num ${kind}`;
+  el.textContent = text;
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  ui.popupLayer.appendChild(el);
+  setTimeout(() => {
+    el.remove();
+    activePopups = Math.max(0, activePopups - 1);
+  }, 660);
+}
 
 function showToast(msg) {
   ui.toast.textContent = msg;
@@ -69,6 +109,14 @@ function showToast(msg) {
 
 function updateMuteButton() {
   ui.btnMute.textContent = save.muted ? '🔇' : '🔊';
+}
+
+function toggleMute() {
+  sfx.unlock();
+  save.muted = !save.muted;
+  sfx.setMuted(save.muted);
+  persistSave(save);
+  updateMuteButton();
 }
 
 function refreshMenu() {
@@ -119,9 +167,43 @@ function renderShop() {
   }
 }
 
+function renderLeaderboard() {
+  ui.boardList.innerHTML = '';
+  const list = save.leaderboard || [];
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.className = 'board-row';
+    empty.textContent = 'No Endless runs recorded yet. Jump into Endless Mode!';
+    ui.boardList.appendChild(empty);
+    return;
+  }
+
+  list.forEach((entry, idx) => {
+    const row = document.createElement('div');
+    row.className = 'board-row';
+
+    const rank = document.createElement('div');
+    rank.className = 'board-rank';
+    rank.textContent = `#${idx + 1}`;
+
+    const meta = document.createElement('div');
+    meta.className = 'board-meta';
+    meta.textContent = `${entry.timeSec}s · ${entry.kills} kills · Peak ${entry.peakSquad} · ${entry.date}`;
+
+    const score = document.createElement('div');
+    score.className = 'board-score';
+    score.textContent = entry.score.toLocaleString();
+
+    row.append(rank, meta, score);
+    ui.boardList.appendChild(row);
+  });
+}
+
 function hideAllOverlays() {
   ui.menuOverlay.classList.add('hidden');
+  ui.perkOverlay.classList.add('hidden');
   ui.shopOverlay.classList.add('hidden');
+  ui.boardOverlay.classList.add('hidden');
   ui.pauseOverlay.classList.add('hidden');
   ui.resultOverlay.classList.add('hidden');
 }
@@ -134,6 +216,10 @@ function showMenu() {
 }
 
 const game = new BridgeBlitzGame($('game-canvas'), {
+  onPopup(x, y, text, kind) {
+    spawnPopup(x, y, text, kind);
+  },
+
   onHudUpdate(data) {
     ui.hudSquad.textContent = String(data.squad);
     ui.hudCoins.textContent = String(data.coins);
@@ -141,6 +227,20 @@ const game = new BridgeBlitzGame($('game-canvas'), {
     ui.hudWeapon.textContent = data.weaponName;
     ui.hudStageLabel.textContent = data.stageLabel;
     ui.hudProgressBar.style.width = `${Math.round(data.progress * 100)}%`;
+
+    if (data.comboMult > 1) {
+      ui.hudCombo.classList.remove('hidden');
+      ui.hudCombo.textContent = `×${data.comboMult} COMBO (${data.combo})`;
+    } else {
+      ui.hudCombo.classList.add('hidden');
+    }
+
+    const pct = Math.min(100, Math.floor(data.orbitalCharge * 100));
+    ui.orbitalFill.style.width = `${pct}%`;
+    const ready = data.orbitalCharge >= 1;
+    ui.btnOrbital.disabled = !ready;
+    ui.btnOrbital.classList.toggle('ready', ready);
+    ui.orbitalLabel.textContent = ready ? '🛰️ STRIKE [SPACE]' : `🛰️ ${pct}%`;
 
     if (data.mechActive) {
       ui.hudMechBadge.classList.remove('hidden');
@@ -152,15 +252,47 @@ const game = new BridgeBlitzGame($('game-canvas'), {
     if (data.boss) {
       ui.bossBarWrap.classList.remove('hidden');
       ui.bossName.textContent = data.boss.name;
-      const pct = Math.max(0, Math.min(100, (data.boss.hp / data.boss.maxHp) * 100));
-      ui.bossHpFill.style.width = `${pct}%`;
+      const bpct = Math.max(0, Math.min(100, (data.boss.hp / data.boss.maxHp) * 100));
+      ui.bossHpFill.style.width = `${bpct}%`;
     } else {
       ui.bossBarWrap.classList.add('hidden');
     }
   },
 
+  onPerkDraft(choices) {
+    ui.perkChoices.innerHTML = '';
+    for (const perk of choices) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'perk-card';
+      card.innerHTML = `
+        <div class="perk-icon">${perk.icon}</div>
+        <h3>${perk.name}</h3>
+        <p>${perk.desc}</p>
+      `;
+      card.addEventListener('click', () => {
+        ui.perkOverlay.classList.add('hidden');
+        game.applyPerk(perk.id);
+        showToast(`${perk.icon} ${perk.name.toUpperCase()}!`);
+      });
+      ui.perkChoices.appendChild(card);
+    }
+    ui.perkOverlay.classList.remove('hidden');
+  },
+
   onToast(msg) {
     showToast(msg);
+  },
+
+  onToggleMute() {
+    toggleMute();
+  },
+
+  onAutoPause() {
+    if (game.state === 'playing') {
+      game.setPaused(true);
+      ui.pauseOverlay.classList.remove('hidden');
+    }
   },
 
   onTogglePause() {
@@ -178,15 +310,22 @@ const game = new BridgeBlitzGame($('game-canvas'), {
     if (res.mode === 'stage' && res.victory && res.stageNum >= save.highestStage) {
       save.highestStage = res.stageNum + 1;
     }
-    if (res.mode === 'endless' && res.score > save.endlessBest) {
-      save.endlessBest = res.score;
+    if (res.mode === 'endless') {
+      recordEndlessRun(save, {
+        score: res.score,
+        timeSec: res.timeSec,
+        kills: res.kills,
+        peakSquad: res.peakSquad,
+      });
+    } else {
+      persistSave(save);
     }
-    persistSave(save);
     refreshMenu();
 
     ui.hud.classList.add('hidden');
     ui.resultOverlay.classList.remove('hidden');
     ui.resKills.textContent = String(res.kills);
+    ui.resPeak.textContent = String(res.peakSquad || 1);
     ui.resScore.textContent = res.score.toLocaleString();
     ui.resCoins.textContent = `+${res.coinsEarned.toLocaleString()}`;
 
@@ -215,11 +354,18 @@ function startMode(mode, stageNum) {
 // Event Listeners
 ui.btnPlayStage.addEventListener('click', () => startMode('stage', save.highestStage));
 ui.btnPlayEndless.addEventListener('click', () => startMode('endless', 1));
+ui.btnOrbital.addEventListener('click', () => game.triggerOrbitalStrike());
 
 ui.btnOpenShop.addEventListener('click', () => {
   hideAllOverlays();
   renderShop();
   ui.shopOverlay.classList.remove('hidden');
+});
+
+ui.btnOpenBoard.addEventListener('click', () => {
+  hideAllOverlays();
+  renderLeaderboard();
+  ui.boardOverlay.classList.remove('hidden');
 });
 
 ui.btnResultShop.addEventListener('click', () => {
@@ -228,12 +374,11 @@ ui.btnResultShop.addEventListener('click', () => {
   ui.shopOverlay.classList.remove('hidden');
 });
 
-ui.btnCloseShop.addEventListener('click', () => {
-  showMenu();
-});
+ui.btnCloseShop.addEventListener('click', () => showMenu());
+ui.btnCloseBoard.addEventListener('click', () => showMenu());
 
 ui.btnResetSave.addEventListener('click', () => {
-  if (window.confirm('Reset all coins, stage progress, and upgrades?')) {
+  if (window.confirm('Reset all coins, stage progress, leaderboard, and upgrades?')) {
     save = resetSave();
     sfx.setMuted(save.muted);
     renderShop();
@@ -241,13 +386,7 @@ ui.btnResetSave.addEventListener('click', () => {
   }
 });
 
-ui.btnMute.addEventListener('click', () => {
-  sfx.unlock();
-  save.muted = !save.muted;
-  sfx.setMuted(save.muted);
-  persistSave(save);
-  updateMuteButton();
-});
+ui.btnMute.addEventListener('click', () => toggleMute());
 
 ui.btnPause.addEventListener('click', () => {
   if (game.state === 'playing') {
@@ -261,9 +400,7 @@ ui.btnResume.addEventListener('click', () => {
   game.setPaused(false);
 });
 
-ui.btnRestart.addEventListener('click', () => {
-  startMode(lastRunMode, lastRunStage);
-});
+ui.btnRestart.addEventListener('click', () => startMode(lastRunMode, lastRunStage));
 
 ui.btnQuit.addEventListener('click', () => {
   game.returnToMenu();
@@ -271,11 +408,8 @@ ui.btnQuit.addEventListener('click', () => {
 });
 
 ui.btnNextAction.addEventListener('click', () => {
-  if (lastRunMode === 'stage') {
-    startMode('stage', save.highestStage);
-  } else {
-    startMode('endless', 1);
-  }
+  if (lastRunMode === 'stage') startMode('stage', save.highestStage);
+  else startMode('endless', 1);
 });
 
 ui.btnResultMenu.addEventListener('click', () => {
@@ -283,5 +417,11 @@ ui.btnResultMenu.addEventListener('click', () => {
   showMenu();
 });
 
-// Initial render
+// Quick restart hotkey when paused/ended (#97)
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyR' && (game.state === 'paused' || game.state === 'gameover' || game.state === 'victory')) {
+    startMode(lastRunMode, lastRunStage);
+  }
+});
+
 refreshMenu();

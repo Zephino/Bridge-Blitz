@@ -71,23 +71,48 @@ class SoundFX {
     }
   }
 
-  playHit() {
+  playHit(isCrit = false) {
     if (!this._canPlay()) return;
     const now = this.ctx.currentTime;
-    if (now - this.lastHitAt < 0.04) return;
+    if (now - this.lastHitAt < 0.038) return;
     this.lastHitAt = now;
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(640 + Math.random() * 160, now);
-    osc.frequency.exponentialRampToValueAtTime(220, now + 0.035);
-    gain.gain.setValueAtTime(0.035, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    osc.type = isCrit ? 'sine' : 'triangle';
+    const startFreq = isCrit ? 1120 : 640 + Math.random() * 160;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(isCrit ? 620 : 220, now + 0.045);
+    gain.gain.setValueAtTime(isCrit ? 0.06 : 0.035, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.04);
+    osc.stop(now + 0.05);
+  }
+
+  // Ascending pentatonic pitch as red gate ticks upward toward blue!
+  playGateTick(value, flippedToBlue = false) {
+    if (!this._canPlay()) return;
+    const now = this.ctx.currentTime;
+    const scale = [330, 370, 415, 494, 554, 659, 740, 831, 988, 1109];
+    const idx = Math.max(0, Math.min(scale.length - 1, value + 4));
+    const freq = scale[idx];
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = flippedToBlue ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    if (flippedToBlue) {
+      osc.frequency.setValueAtTime(freq * 1.25, now + 0.05);
+      osc.frequency.setValueAtTime(freq * 1.5, now + 0.1);
+    }
+    gain.gain.setValueAtTime(flippedToBlue ? 0.1 : 0.055, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (flippedToBlue ? 0.2 : 0.075));
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + (flippedToBlue ? 0.21 : 0.08));
   }
 
   playGate(positive = true) {
@@ -110,6 +135,24 @@ class SoundFX {
     gain.connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.22);
+  }
+
+  playOrbitalStrike() {
+    if (!this._canPlay()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(920, now + 0.25);
+    osc.frequency.exponentialRampToValueAtTime(70, now + 0.75);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.8);
+    this.playExplosion();
   }
 
   playExplosion() {

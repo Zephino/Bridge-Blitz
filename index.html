@@ -10,12 +10,18 @@
   <div id="game-shell">
     <canvas id="game-canvas"></canvas>
 
+    <!-- World-Space Floating Popups (Damage, Crits, Gates) -->
+    <div id="popup-layer" class="popup-layer"></div>
+
     <!-- In-Game HUD -->
     <div id="hud" class="hidden">
       <div class="hud-top">
-        <div class="hud-pill squad-pill">
-          <span class="pill-icon">🛡️</span>
-          <span id="hud-squad">1</span>
+        <div class="hud-left">
+          <div class="hud-pill squad-pill">
+            <span class="pill-icon">🛡️</span>
+            <span id="hud-squad">1</span>
+          </div>
+          <div id="hud-combo" class="combo-pill hidden">×2 COMBO</div>
         </div>
         <div class="hud-center">
           <div id="hud-stage-label" class="stage-label">STAGE 1</div>
@@ -28,8 +34,8 @@
             <span class="pill-icon">🪙</span>
             <span id="hud-coins">0</span>
           </div>
-          <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
-          <button id="btn-pause" class="icon-btn" title="Pause">⏸</button>
+          <button id="btn-mute" class="icon-btn" title="Toggle Sound (M)">🔊</button>
+          <button id="btn-pause" class="icon-btn" title="Pause (Esc)">⏸</button>
         </div>
       </div>
 
@@ -41,8 +47,14 @@
       </div>
 
       <div class="hud-bottom">
-        <div id="hud-weapon" class="weapon-badge">RIFLE</div>
-        <div id="hud-mech-badge" class="mech-badge hidden">🤖 MECH ACTIVE</div>
+        <div class="hud-bottom-left">
+          <div id="hud-weapon" class="weapon-badge">ASSAULT RIFLE</div>
+          <div id="hud-mech-badge" class="mech-badge hidden">🤖 MECH</div>
+        </div>
+        <button id="btn-orbital" class="orbital-btn" disabled title="Orbital Laser Strike (Space)">
+          <div id="orbital-fill" class="orbital-fill"></div>
+          <span id="orbital-label" class="orbital-label">🛰️ 50%</span>
+        </button>
         <div id="hud-score" class="score-badge">SCORE 0</div>
       </div>
 
@@ -52,9 +64,12 @@
     <!-- Main Menu Overlay -->
     <div id="menu-overlay" class="overlay">
       <div class="panel menu-panel">
-        <div class="badge-adfree">100% AD-FREE · OFFLINE READY</div>
+        <div class="menu-badges">
+          <span class="badge-adfree">100% AD-FREE</span>
+          <span id="menu-version" class="badge-version">v00.02.00</span>
+        </div>
         <h1 class="game-title">BRIDGE BLITZ</h1>
-        <p class="subtitle">Shoot gates to flip them blue. Smash crates for weapons &amp; mechs. Survive the horde.</p>
+        <p class="subtitle">Shoot red gates to flip them blue. Evolve weapons, call Orbital Strikes, smash Mech Crates, and survive the horde.</p>
 
         <div class="stats-row">
           <div class="stat-box">
@@ -74,13 +89,25 @@
         <div class="btn-stack">
           <button id="btn-play-stage" class="btn btn-primary">▶ PLAY STAGE 1</button>
           <button id="btn-play-endless" class="btn btn-secondary">∞ ENDLESS MODE</button>
-          <button id="btn-open-shop" class="btn btn-gold">⚙ UPGRADE SHOP</button>
+          <div class="btn-row">
+            <button id="btn-open-shop" class="btn btn-gold">⚙ UPGRADES</button>
+            <button id="btn-open-board" class="btn btn-secondary">🏆 LEADERBOARD</button>
+          </div>
         </div>
 
         <div class="controls-hint">
-          Drag mouse / touch left &amp; right · or use <b>A / D</b> / <b>← →</b>
+          Drag mouse / touch · <b>A / D</b> or <b>← →</b> · <b>Space</b> Orbital Laser
         </div>
         <div class="copyright-note">© 2026 Zephino · All Rights Reserved</div>
+      </div>
+    </div>
+
+    <!-- Roguelike Perk Draft Overlay -->
+    <div id="perk-overlay" class="overlay hidden">
+      <div class="panel perk-panel">
+        <div class="badge-adfree">TACTICAL DROP · CHOOSE 1 OF 3</div>
+        <h2>PICK A RUN PERK</h2>
+        <div id="perk-choices" class="perk-grid"></div>
       </div>
     </div>
 
@@ -103,6 +130,18 @@
       </div>
     </div>
 
+    <!-- Endless Leaderboard Overlay -->
+    <div id="board-overlay" class="overlay hidden">
+      <div class="panel shop-panel">
+        <div class="panel-header">
+          <h2>🏆 ENDLESS TOP 10</h2>
+        </div>
+        <p class="shop-note">Your best local Endless survival runs.</p>
+        <div id="board-list" class="board-list"></div>
+        <button id="btn-close-board" class="btn btn-primary">BACK</button>
+      </div>
+    </div>
+
     <!-- Pause Overlay -->
     <div id="pause-overlay" class="overlay hidden">
       <div class="panel small-panel">
@@ -122,6 +161,7 @@
         <h2 id="result-title">VICTORY</h2>
         <div class="result-stats">
           <div class="result-line"><span>Zombies Eliminated</span><b id="res-kills">0</b></div>
+          <div class="result-line"><span>Peak Squad</span><b id="res-peak">1</b></div>
           <div class="result-line"><span>Score</span><b id="res-score">0</b></div>
           <div class="result-line"><span>Coins Earned</span><b id="res-coins" class="gold-text">+0</b></div>
         </div>

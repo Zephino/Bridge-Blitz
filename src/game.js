@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { BRIDGE, WEAPONS, WEAPON_DROP_POOL, getStageConfig } from './config.js';
+import {
+  BRIDGE,
+  BIOMES,
+  WEAPONS,
+  WEAPON_DROP_POOL,
+  RUN_PERKS,
+  STAT_GATE_DEFS,
+  getStageConfig,
+} from './config.js';
 import { sfx } from './audio.js';
 import {
   createEnvironment,
@@ -10,23 +18,28 @@ import {
   createMechCrateMesh,
   createBarrelMesh,
   createWeaponBubbleMesh,
+  createTelegraphMesh,
+  createOrbitalBeamMesh,
   createBulletMesh,
   createParticleMesh,
   disposeDynamicTextures,
 } from './models.js';
 
-const MAX_VISUAL_SOLDIERS = 36;
+const MAX_REGULAR_SOLDIERS = 25;
+const MAX_ELITE_SOLDIERS = 16;
 
 export class BridgeBlitzGame {
   constructor(canvas, callbacks) {
     this.canvas = canvas;
     this.callbacks = callbacks;
 
-    this.state = 'menu'; // menu | playing | paused | gameover | victory
+    this.state = 'menu'; // menu | playing | paused | perk | gameover | victory
     this.mode = 'stage'; // stage | endless
     this.stageNum = 1;
     this.stageConfig = getStageConfig(1);
     this.modifiers = { startSquad: 1, damageMult: 1, fireRateMult: 1, coinMult: 1 };
+
+    this._projVec = new THREE.Vector3();
 
     this.initRenderer();
     this.initScene();
@@ -41,11 +54,11 @@ export class BridgeBlitzGame {
       bubbles: [],
       bullets: [],
       particles: [],
+      telegraphs: [],
     };
 
     this.mechMesh = null;
-    this.mechTimer = 0;
-    this.mechFireCooldown = 0;
+    this.orbitalBeam = null;
 
     this.resetRunState();
     this.lastTime = performance.now();
@@ -71,7 +84,6 @@ export class BridgeBlitzGame {
     this.renderer.setSize(w, h, false);
     if (this.camera) {
       this.camera.aspect = w / h;
-      // Slightly wider FOV on very narrow portrait screens so full bridge stays visible
       this.camera.fov = w / h < 0.62 ? 56 : 48;
       this.camera.updateProjectionMatrix();
     }
@@ -89,14 +101,14 @@ export class BridgeBlitzGame {
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(0, 1.4, -10);
 
-    const hemi = new THREE.HemisphereLight(0xf2f8ff, 0x616c78, 1.15);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xf2f8ff, 0x616c78, 1.15);
+    this.scene.add(this.hemiLight);
 
-    const sun = new THREE.DirectionalLight(0xfff5e4, 1.1);
-    sun.position.set(14, 30, 18);
-    this.scene.add(sun);
+    this.sunLight = new THREE.DirectionalLight(0xfff5e4, 1.1);
+    this.sunLight.position.set(14, 30, 18);
+    this.scene.add(this.sunLight);
 
-    this.env = createEnvironment(this.scene);
+    this.env = createEnvironment(this.scene, this.hemiLight, this.sunLight);
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
   }
@@ -109,14 +121,28 @@ export class BridgeBlitzGame {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = true;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
-      if (e.code === 'Escape' && (this.state === 'playing' || this.state === 'paused')) {
+      if ((e.code === 'Escape' || e.code === 'KeyP') && (this.state === 'playing' || this.state === 'paused')) {
         this.callbacks.onTogglePause?.();
+      }
+      if (e.code === 'Space' && this.state === 'playing') {
+        e.preventDefault();
+        this.triggerOrbitalStrike();
+      }
+      if (e.code === 'KeyM') {
+        this.callbacks.onToggleMute?.();
       }
     });
 
     window.addEventListener('keyup', (e) => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = false;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
+    });
+
+    // Auto-pause on tab switch (#94)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state === 'playing') {
+        this.callbacks.onAutoPause?.();
+      }
     });
 
     const onDown = (clientX) => {
@@ -152,12 +178,25 @@ export class BridgeBlitzGame {
     this.canvas.addEventListener('pointercancel', onUp);
   }
 
+  emitPopup(x, y, z, text, kind = 'dmg') {
+    if (!this.callbacks.onPopup) return;
+    this._projVec.set(x, y, z).project(this.camera);
+    if (this._projVec.z > 1) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const px = (this._projVec.x * 0.5 + 0.5) * rect.width;
+    const py = (-this._projVec.y * 0.5 + 0.5) * rect.height;
+    this.callbacks.onPopup(px, py, text, kind);
+  }
+
   clearWorld() {
     for (const list of [this.entities.gates, this.entities.crates, this.entities.barrels, this.entities.bubbles]) {
       for (const item of list) disposeDynamicTextures(item.mesh);
     }
     for (const p of this.entities.particles) {
       p.mesh.material?.dispose();
+    }
+    for (const t of this.entities.telegraphs) {
+      t.mesh.material?.dispose();
     }
     while (this.worldGroup.children.length > 0) {
       this.worldGroup.remove(this.worldGroup.children[0]);
@@ -170,7 +209,9 @@ export class BridgeBlitzGame {
     this.entities.bubbles = [];
     this.entities.bullets = [];
     this.entities.particles = [];
+    this.entities.telegraphs = [];
     this.mechMesh = null;
+    this.orbitalBeam = null;
   }
 
   resetRunState() {
@@ -178,11 +219,33 @@ export class BridgeBlitzGame {
     this.playerX = 0;
     this.targetX = 0;
     this.squadCount = this.modifiers.startSquad || 1;
+    this.peakSquad = this.squadCount;
     this.weaponId = 'rifle';
+    this.weaponTier = 1; // MK-I..MK-III (#16)
     this.fireCooldown = 0;
     this.mechTimer = 0;
     this.mechFireCooldown = 0;
 
+    // Run-scoped roguelike buffs (#34, #72)
+    this.runBuffs = {
+      dmgMult: 1,
+      rofMult: 1,
+      critChance: 0.08,
+      extraPierce: 0,
+      explosiveKills: false,
+      orbitalCdMult: 1,
+    };
+
+    // Combo meter (#6)
+    this.comboCount = 0;
+    this.comboTimer = 0;
+
+    // Orbital Laser Strike (#17)
+    this.orbitalCharge = 0.5; // Starts half-charged for fun
+    this.orbitalActiveTimer = 0;
+    this.orbitalSweepX = 0;
+
+    // Timers
     this.elapsed = 0;
     this.score = 0;
     this.kills = 0;
@@ -193,9 +256,15 @@ export class BridgeBlitzGame {
     this.waveTimer = 0.8;
     this.gateTimer = 2.6;
     this.featureTimer = 5.0;
+    this.perkTimer = 28;
     this.bossSpawned = false;
     this.bossEntity = null;
+    this.bossSlamTimer = 4.0;
     this.endlessBossTimer = 38;
+    this.endlessBiomeIdx = 0;
+
+    this.currentBiome = this.stageConfig.biome || BIOMES[0];
+    this.env.setBiome(this.currentBiome);
 
     this.syncSoldierMeshes();
   }
@@ -210,7 +279,9 @@ export class BridgeBlitzGame {
     this.state = 'playing';
     this.pushHud();
     this.callbacks.onToast?.(
-      mode === 'endless' ? 'ENDLESS MODE — SURVIVE!' : `STAGE ${stageNum} — GO!`
+      mode === 'endless'
+        ? `ENDLESS · ${this.currentBiome.name}`
+        : `STAGE ${stageNum} · ${this.currentBiome.name}`
     );
   }
 
@@ -224,28 +295,48 @@ export class BridgeBlitzGame {
     this.resetRunState();
   }
 
+  // Elite Gold Soldier Compression (#30): 1 Gold Elite = 10 regulars once squad > 25
   syncSoldierMeshes() {
-    const desired = Math.min(Math.max(0, Math.floor(this.squadCount)), MAX_VISUAL_SOLDIERS);
-    while (this.entities.soldiers.length < desired) {
-      const mesh = createSoldierMesh();
-      this.worldGroup.add(mesh);
-      this.entities.soldiers.push({ mesh, offsetX: 0, offsetZ: 0 });
-    }
-    while (this.entities.soldiers.length > desired) {
-      const removed = this.entities.soldiers.pop();
-      this.worldGroup.remove(removed.mesh);
+    const total = Math.max(0, Math.floor(this.squadCount));
+    if (total > this.peakSquad) this.peakSquad = total;
+
+    let elites = 0;
+    let regulars = total;
+    if (total > MAX_REGULAR_SOLDIERS) {
+      elites = Math.min(MAX_ELITE_SOLDIERS, Math.floor((total - 10) / 10));
+      regulars = Math.min(MAX_REGULAR_SOLDIERS, Math.max(0, total - elites * 10));
     }
 
-    // Golden-angle compact circular formation
-    const count = this.entities.soldiers.length;
-    for (let i = 0; i < count; i++) {
+    const desiredTotal = elites + regulars;
+    const currentElites = this.entities.soldiers.filter((s) => s.isElite).length;
+    const currentRegulars = this.entities.soldiers.length - currentElites;
+
+    if (currentElites !== elites || currentRegulars !== regulars) {
+      // Rebuild soldier mesh pool cleanly when composition changes
+      for (const s of this.entities.soldiers) this.worldGroup.remove(s.mesh);
+      this.entities.soldiers = [];
+      for (let i = 0; i < elites; i++) {
+        const mesh = createSoldierMesh(true);
+        mesh.position.set(this.playerX, 0, BRIDGE.PLAYER_Z);
+        this.worldGroup.add(mesh);
+        this.entities.soldiers.push({ mesh, isElite: true, offsetX: 0, offsetZ: 0 });
+      }
+      for (let i = 0; i < regulars; i++) {
+        const mesh = createSoldierMesh(false);
+        mesh.position.set(this.playerX, 0, BRIDGE.PLAYER_Z);
+        this.worldGroup.add(mesh);
+        this.entities.soldiers.push({ mesh, isElite: false, offsetX: 0, offsetZ: 0 });
+      }
+    }
+
+    for (let i = 0; i < desiredTotal; i++) {
       const s = this.entities.soldiers[i];
       if (i === 0) {
         s.offsetX = 0;
         s.offsetZ = 0;
       } else {
         const angle = i * 2.39996;
-        const radius = 0.42 * Math.sqrt(i);
+        const radius = 0.44 * Math.sqrt(i);
         s.offsetX = Math.cos(angle) * radius;
         s.offsetZ = Math.sin(angle) * radius * 0.72;
       }
@@ -262,6 +353,57 @@ export class BridgeBlitzGame {
     sfx.playPowerup();
     this.addShake(0.3, 0.35);
     this.callbacks.onToast?.('🤖 MECH DEPLOYED!');
+  }
+
+  // Active Ability: Orbital Laser Strike (#17)
+  triggerOrbitalStrike() {
+    if (this.state !== 'playing' || this.orbitalCharge < 1 || this.orbitalActiveTimer > 0) return;
+    this.orbitalCharge = 0;
+    this.orbitalActiveTimer = 1.45;
+    this.orbitalSweepX = -BRIDGE.HALF_WIDTH + 0.8;
+    if (!this.orbitalBeam) {
+      this.orbitalBeam = createOrbitalBeamMesh();
+      this.worldGroup.add(this.orbitalBeam);
+    }
+    this.orbitalBeam.visible = true;
+    this.orbitalBeam.position.set(this.orbitalSweepX, 0, -8);
+    sfx.playOrbitalStrike();
+    this.addShake(0.6, 0.45);
+    this.callbacks.onToast?.('🛰️ ORBITAL LASER STRIKE!');
+  }
+
+  // Roguelike 1-of-3 Perk Draft (#72)
+  openPerkDraft() {
+    if (this.state !== 'playing') return;
+    this.state = 'perk';
+    const pool = [...RUN_PERKS];
+    const choices = [];
+    for (let i = 0; i < 3 && pool.length > 0; i++) {
+      const idx = Math.floor(Math.random() * pool.length);
+      choices.push(pool.splice(idx, 1)[0]);
+    }
+    sfx.playPowerup();
+    this.callbacks.onPerkDraft?.(choices);
+  }
+
+  applyPerk(perkId) {
+    if (perkId === 'crit') this.runBuffs.critChance += 0.2;
+    else if (perkId === 'rof') this.runBuffs.rofMult += 0.22;
+    else if (perkId === 'dmg') this.runBuffs.dmgMult += 0.25;
+    else if (perkId === 'pierce') this.runBuffs.extraPierce += 1;
+    else if (perkId === 'explosive') this.runBuffs.explosiveKills = true;
+    else if (perkId === 'reinforce') {
+      this.squadCount = Math.min(250, this.squadCount + 6);
+      this.syncSoldierMeshes();
+    } else if (perkId === 'orbital') {
+      this.runBuffs.orbitalCdMult *= 0.65;
+      this.orbitalCharge = 1;
+    } else if (perkId === 'mech') {
+      this.deployMech(18);
+    }
+    sfx.playGate(true);
+    this.state = 'playing';
+    this.pushHud();
   }
 
   addShake(duration, intensity) {
@@ -285,7 +427,12 @@ export class BridgeBlitzGame {
     }
   }
 
-  // --- Spawners ---
+  getComboMultiplier() {
+    if (this.comboCount >= 35) return 5;
+    if (this.comboCount >= 18) return 3;
+    if (this.comboCount >= 8) return 2;
+    return 1;
+  }
 
   getDifficultyScale() {
     if (this.mode === 'stage') {
@@ -299,6 +446,8 @@ export class BridgeBlitzGame {
     return Math.min(20.5, 13.5 + this.elapsed * 0.05);
   }
 
+  // --- Spawners ---
+
   spawnZombieWave() {
     const diff = this.getDifficultyScale();
     const laneChoice = Math.random();
@@ -310,31 +459,37 @@ export class BridgeBlitzGame {
     const count = Math.min(22, 6 + Math.floor(diff * 3.5) + Math.floor(Math.random() * 5));
     const baseHp = 22 * diff;
 
-    // 40% chance to put an explosive barrel right inside/in front of the horde!
     if (Math.random() < 0.42) {
       const bx = (minX + maxX) * 0.5;
       this.spawnBarrel(bx, BRIDGE.SPAWN_Z + 2.5, Math.round(45 * diff));
     }
 
     for (let i = 0; i < count; i++) {
-      const isBrute = diff > 1.25 && Math.random() < 0.12;
-      const kind = isBrute ? 'brute' : 'runner';
+      const roll = Math.random();
+      let kind = 'runner';
+      if (diff > 1.35 && roll < 0.1) kind = 'brute';
+      else if (diff > 1.15 && roll < 0.22) kind = 'shield';
+      else if (diff > 1.1 && roll < 0.33) kind = 'exploder';
+
       const mesh = createZombieMesh(kind);
       const x = minX + Math.random() * (maxX - minX);
       const z = BRIDGE.SPAWN_Z - Math.random() * 11;
       mesh.position.set(x, 0, z);
       this.worldGroup.add(mesh);
 
-      const hp = isBrute ? baseHp * 3.6 : baseHp;
+      const hpMult = kind === 'brute' ? 3.6 : kind === 'shield' ? 2.4 : kind === 'exploder' ? 1.1 : 1;
+      const spdMult = kind === 'brute' ? 0.78 : kind === 'shield' ? 0.82 : 0.95 + Math.random() * 0.22;
+      const hp = baseHp * hpMult;
+
       this.entities.zombies.push({
         mesh,
         kind,
         hp,
         maxHp: hp,
-        speed: (isBrute ? 0.78 : 0.95 + Math.random() * 0.22) * this.stageConfig.zombieSpeed,
-        radius: isBrute ? 0.95 : 0.52,
-        coinValue: isBrute ? 8 : 2,
-        scoreValue: isBrute ? 45 : 12,
+        speed: spdMult * this.stageConfig.zombieSpeed,
+        radius: kind === 'brute' ? 0.95 : kind === 'shield' ? 0.72 : 0.52,
+        coinValue: kind === 'brute' ? 8 : kind === 'shield' ? 5 : kind === 'exploder' ? 4 : 2,
+        scoreValue: kind === 'brute' ? 45 : kind === 'shield' ? 30 : kind === 'exploder' ? 25 : 12,
         hitFlash: 0,
       });
     }
@@ -353,14 +508,15 @@ export class BridgeBlitzGame {
       name,
       hp,
       maxHp: hp,
-      speed: 5.4,
+      speed: 5.2,
       radius: 2.1,
-      coinValue: 80,
-      scoreValue: 500,
+      coinValue: 85,
+      scoreValue: 550,
       hitFlash: 0,
     };
     this.entities.zombies.push(boss);
     this.bossEntity = boss;
+    this.bossSlamTimer = 3.5;
     this.addShake(0.4, 0.3);
     this.callbacks.onToast?.(`⚠ BOSS: ${name}!`);
   }
@@ -369,35 +525,67 @@ export class BridgeBlitzGame {
     const leftX = -BRIDGE.HALF_WIDTH * 0.5;
     const rightX = BRIDGE.HALF_WIDTH * 0.5;
 
-    // One lane starts negative (shootable to flip blue!) and the other is positive or multiplier
     const negVal = -(2 + Math.floor(Math.random() * 4));
-    const isMul = Math.random() < 0.28 && this.squadCount < 35;
-    const posOp = isMul ? 'mul' : 'add';
-    const posVal = isMul ? (Math.random() < 0.75 ? 2 : 3) : 2 + Math.floor(Math.random() * 5);
+    const rollRight = Math.random();
 
+    let rightSpec;
+    if (rollRight < 0.28) {
+      const statDef = STAT_GATE_DEFS[Math.floor(Math.random() * STAT_GATE_DEFS.length)];
+      rightSpec = { op: 'stat', value: statDef.amount, stat: statDef.stat, label: statDef.label };
+    } else if (rollRight < 0.55 && this.squadCount < 60) {
+      rightSpec = { op: 'mul', value: Math.random() < 0.75 ? 2 : 3 };
+    } else {
+      rightSpec = { op: 'add', value: 2 + Math.floor(Math.random() * 5) };
+    }
+
+    const leftSpec = { op: 'add', value: negVal };
     const flipSides = Math.random() < 0.5;
     const specs = flipSides
-      ? [
-          { x: leftX, op: 'add', value: negVal },
-          { x: rightX, op: posOp, value: posVal },
-        ]
-      : [
-          { x: leftX, op: posOp, value: posVal },
-          { x: rightX, op: 'add', value: negVal },
-        ];
+      ? [{ x: leftX, ...leftSpec }, { x: rightX, ...rightSpec }]
+      : [{ x: leftX, ...rightSpec }, { x: rightX, ...leftSpec }];
+
+    // Moving / sliding gate chance (#31) after 16s or Stage 2+
+    const allowSliding = this.elapsed > 16 || this.stageNum > 1;
+    const makeSingleSliding = allowSliding && Math.random() < 0.25;
+
+    if (makeSingleSliding) {
+      const sp = specs[0];
+      const mesh = createGateMesh(sp.op, sp.value, sp.label);
+      mesh.position.set(0, 0, BRIDGE.SPAWN_Z);
+      this.worldGroup.add(mesh);
+      this.entities.gates.push({
+        mesh,
+        op: sp.op,
+        value: sp.value,
+        stat: sp.stat || null,
+        label: sp.label || null,
+        x: 0,
+        width: mesh.userData.width,
+        shotAccum: 0,
+        hitsPerStep: sp.op === 'add' ? 3 : 999,
+        sliding: true,
+        slidePhase: Math.random() * Math.PI * 2,
+        slideSpeed: 1.65,
+        triggered: false,
+      });
+      return;
+    }
 
     for (const sp of specs) {
-      const mesh = createGateMesh(sp.op, sp.value);
+      const mesh = createGateMesh(sp.op, sp.value, sp.label);
       mesh.position.set(sp.x, 0, BRIDGE.SPAWN_Z);
       this.worldGroup.add(mesh);
       this.entities.gates.push({
         mesh,
         op: sp.op,
         value: sp.value,
+        stat: sp.stat || null,
+        label: sp.label || null,
         x: sp.x,
         width: mesh.userData.width,
         shotAccum: 0,
-        hitsPerStep: sp.op === 'mul' ? 999 : 3, // shooting red/add gates upgrades them!
+        hitsPerStep: sp.op === 'add' ? 3 : 999,
+        sliding: false,
         triggered: false,
       });
     }
@@ -408,7 +596,6 @@ export class BridgeBlitzGame {
     const side = Math.random() < 0.5 ? -1 : 1;
     const x = side * (BRIDGE.HALF_WIDTH * 0.5);
 
-    // 45% Mech Crate + Weapon Bubble behind it (just like the TikTok screenshot!)
     if (Math.random() < 0.45) {
       const crateHp = Math.round((260 + this.stageNum * 120) * Math.min(diff, 4.5));
       const crateMesh = createMechCrateMesh(crateHp);
@@ -424,11 +611,9 @@ export class BridgeBlitzGame {
         reward: 'mech',
       });
 
-      // Weapon bubble lined up behind the mech crate
       const wId = WEAPON_DROP_POOL[Math.floor(Math.random() * WEAPON_DROP_POOL.length)];
       this.spawnWeaponBubble(x, BRIDGE.SPAWN_Z - 6.5, wId, Math.round(70 * diff));
     } else {
-      // Standalone weapon bubble
       const wId = WEAPON_DROP_POOL[Math.floor(Math.random() * WEAPON_DROP_POOL.length)];
       this.spawnWeaponBubble(x, BRIDGE.SPAWN_Z, wId, Math.round(65 * diff));
     }
@@ -463,8 +648,10 @@ export class BridgeBlitzGame {
 
   fireSquadWeapons() {
     const def = WEAPONS[this.weaponId] || WEAPONS.rifle;
-    const damagePerBullet = def.damage * this.modifiers.damageMult;
-    // Scale total firepower smoothly with squadCount while keeping bullet count reasonable for 60fps
+    const evoDmgMult = this.weaponTier === 3 ? 1.75 : this.weaponTier === 2 ? 1.35 : 1;
+    const evoPierce = this.weaponTier === 3 ? 1 : 0;
+
+    const damagePerBullet = def.damage * this.modifiers.damageMult * this.runBuffs.dmgMult * evoDmgMult;
     const visualShooters = Math.max(1, this.entities.soldiers.length);
     const maxStreams = Math.min(visualShooters, 10);
     const dmgScale = this.squadCount / maxStreams;
@@ -488,7 +675,7 @@ export class BridgeBlitzGame {
           vx: Math.sin(angle) * def.bulletSpeed,
           vz: -Math.cos(angle) * def.bulletSpeed,
           damage: damagePerBullet * dmgScale,
-          pierce: def.pierce,
+          pierce: def.pierce + evoPierce + this.runBuffs.extraPierce,
           splash: def.splash,
           hitSet: new Set(),
         });
@@ -499,7 +686,7 @@ export class BridgeBlitzGame {
 
   fireMechCannons() {
     if (!this.mechMesh) return;
-    const dmg = 55 * this.modifiers.damageMult;
+    const dmg = 55 * this.modifiers.damageMult * this.runBuffs.dmgMult;
     const basePos = this.mechMesh.position;
 
     for (const side of [-1.18, 1.18]) {
@@ -522,42 +709,105 @@ export class BridgeBlitzGame {
     sfx.playShot('plasma');
   }
 
-  applySplashDamage(x, z, radius, damage) {
+  applySplashDamage(x, z, radius, damage, bypassShield = true) {
     const rSq = radius * radius;
     for (let i = this.entities.zombies.length - 1; i >= 0; i--) {
+      if (i >= this.entities.zombies.length) i = this.entities.zombies.length - 1;
       const zmb = this.entities.zombies[i];
+      if (!zmb) continue;
       const dx = zmb.mesh.position.x - x;
       const dz = zmb.mesh.position.z - z;
       if (dx * dx + dz * dz <= rSq) {
-        this.damageZombie(i, damage);
+        this.damageZombie(i, damage, bypassShield, false);
       }
     }
   }
 
-  damageZombie(index, amount) {
+  damageZombie(index, rawAmount, isSplash = false, showNumber = true) {
     const zmb = this.entities.zombies[index];
     if (!zmb) return;
+
+    // Riot-Shield Zombie (#42): blocks 75% frontal non-splash bullets
+    let amount = rawAmount;
+    let blocked = false;
+    if (zmb.kind === 'shield' && !isSplash) {
+      amount *= 0.25;
+      blocked = true;
+    }
+
+    // Critical hits (#2)
+    const isCrit = !blocked && Math.random() < this.runBuffs.critChance;
+    if (isCrit) amount *= 2;
+
     zmb.hp -= amount;
     zmb.hitFlash = 0.07;
 
-    if (zmb.hp <= 0) {
+    if (showNumber && (isCrit || zmb.kind === 'boss' || Math.random() < 0.35)) {
       const pos = zmb.mesh.position;
-      this.spawnParticles(pos.x, 1.1, pos.z, zmb.kind === 'boss' ? 0xff2e4c : 0x76b852, zmb.kind === 'boss' ? 28 : 6, zmb.kind === 'boss' ? 11 : 6);
+      this.emitPopup(
+        pos.x + (Math.random() - 0.5) * 0.5,
+        zmb.kind === 'boss' ? 3.6 : 1.7,
+        pos.z,
+        blocked ? `${Math.round(amount)}🛡` : isCrit ? `${Math.round(amount)}!` : `${Math.round(amount)}`,
+        isCrit ? 'crit' : blocked ? 'shield' : 'dmg'
+      );
+    }
+
+    if (zmb.hp <= 0) {
+      const pos = zmb.mesh.position.clone();
+      const kind = zmb.kind;
+      this.spawnParticles(
+        pos.x,
+        1.1,
+        pos.z,
+        kind === 'boss' ? 0xff2e4c : kind === 'exploder' ? 0x8ef238 : 0x76b852,
+        kind === 'boss' ? 28 : 6,
+        kind === 'boss' ? 11 : 6
+      );
       this.worldGroup.remove(zmb.mesh);
       this.entities.zombies.splice(index, 1);
 
+      // Combo meter (#6)
+      this.comboCount += 1;
+      this.comboTimer = 3.2;
+      const comboMult = this.getComboMultiplier();
+
       this.kills += 1;
-      this.score += zmb.scoreValue;
-      this.coinsEarned += Math.max(1, Math.round(zmb.coinValue * this.modifiers.coinMult));
+      this.score += zmb.scoreValue * comboMult;
+      this.coinsEarned += Math.max(1, Math.round(zmb.coinValue * this.modifiers.coinMult * (1 + (comboMult - 1) * 0.25)));
+
+      // Charge Orbital Laser on kills
+      this.orbitalCharge = Math.min(1, this.orbitalCharge + 0.018 / this.runBuffs.orbitalCdMult);
+
+      // Exploder Zombie (#44) or Volatile Kills perk (#72) chain detonation!
+      if (kind === 'exploder' || this.runBuffs.explosiveKills) {
+        const blastR = kind === 'exploder' ? 4.4 : 2.8;
+        const blastD = kind === 'exploder' ? 95 * this.getDifficultyScale() : 32 * this.getDifficultyScale();
+        this.spawnParticles(pos.x, 1.2, pos.z, kind === 'exploder' ? 0x9bff4d : 0xff7b29, 14, 9);
+        if (kind === 'exploder') {
+          sfx.playExplosion();
+          this.addShake(0.22, 0.24);
+          this.emitPopup(pos.x, 2.2, pos.z, 'BOOM!', 'crit');
+        }
+        this.applySplashDamage(pos.x, pos.z, blastR, blastD, true);
+      }
 
       if (zmb === this.bossEntity) {
         this.bossEntity = null;
+        // Clear any boss telegraphs
+        for (const t of this.entities.telegraphs) {
+          t.mesh.material?.dispose();
+          this.worldGroup.remove(t.mesh);
+        }
+        this.entities.telegraphs = [];
+
         sfx.playExplosion();
         this.addShake(0.55, 0.55);
         if (this.mode === 'stage') {
           this.handleVictory();
         } else {
-          this.callbacks.onToast?.('BOSS DEFEATED! +BONUS COINS');
+          this.callbacks.onToast?.('BOSS DEFEATED! CHOOSE A PERK!');
+          this.openPerkDraft();
         }
       }
     }
@@ -566,7 +816,7 @@ export class BridgeBlitzGame {
   detonateBarrel(index) {
     const b = this.entities.barrels[index];
     if (!b) return;
-    const pos = b.mesh.position;
+    const pos = b.mesh.position.clone();
     disposeDynamicTextures(b.mesh);
     this.worldGroup.remove(b.mesh);
     this.entities.barrels.splice(index, 1);
@@ -575,10 +825,11 @@ export class BridgeBlitzGame {
     this.addShake(0.35, 0.42);
     this.spawnParticles(pos.x, 1.2, pos.z, 0xff5a1f, 22, 12);
     this.spawnParticles(pos.x, 1.4, pos.z, 0xffd166, 14, 9);
+    this.emitPopup(pos.x, 2.3, pos.z, 'KABOOM!', 'crit');
 
     const blastDmg = 240 * this.getDifficultyScale();
-    this.applySplashDamage(pos.x, pos.z, 6.2, blastDmg);
-    this.score += 60;
+    this.applySplashDamage(pos.x, pos.z, 6.2, blastDmg, true);
+    this.score += 60 * this.getComboMultiplier();
   }
 
   // --- Main Update Loop ---
@@ -589,6 +840,34 @@ export class BridgeBlitzGame {
     this.elapsed += dt;
     const scrollSpeed = this.getScrollSpeed();
     this.env.update(dt, scrollSpeed);
+
+    // Passive Orbital Laser charge
+    this.orbitalCharge = Math.min(1, this.orbitalCharge + (dt / (18 * this.runBuffs.orbitalCdMult)));
+
+    // Combo decay
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.comboCount = 0;
+    }
+
+    // Endless Mode dynamic biome shifting every 45s (#61)
+    if (this.mode === 'endless') {
+      const targetBiomeIdx = Math.floor(this.elapsed / 45) % BIOMES.length;
+      if (targetBiomeIdx !== this.endlessBiomeIdx) {
+        this.endlessBiomeIdx = targetBiomeIdx;
+        this.currentBiome = BIOMES[targetBiomeIdx];
+        this.env.setBiome(this.currentBiome);
+        this.callbacks.onToast?.(`BIOME SHIFT · ${this.currentBiome.name}`);
+      }
+    }
+
+    // Mid-run Roguelike Perk Draft timer (#72)
+    this.perkTimer -= dt;
+    if (this.perkTimer <= 0 && !this.bossEntity) {
+      this.perkTimer = 30;
+      this.openPerkDraft();
+      return;
+    }
 
     // Keyboard movement
     const keySpeed = 12.5;
@@ -615,10 +894,34 @@ export class BridgeBlitzGame {
       }
     }
 
+    // Active Orbital Laser Sweep (#17)
+    if (this.orbitalActiveTimer > 0 && this.orbitalBeam) {
+      this.orbitalActiveTimer -= dt;
+      const t = 1 - Math.max(0, this.orbitalActiveTimer) / 1.45;
+      this.orbitalSweepX = THREE.MathUtils.lerp(-BRIDGE.HALF_WIDTH + 0.8, BRIDGE.HALF_WIDTH - 0.8, t);
+      this.orbitalBeam.position.set(this.orbitalSweepX, 0, -4 - Math.sin(t * Math.PI) * 14);
+      this.orbitalBeam.rotation.y += dt * 12;
+
+      const beamDmg = 620 * this.modifiers.damageMult * this.runBuffs.dmgMult * dt;
+      this.applySplashDamage(this.orbitalSweepX, this.orbitalBeam.position.z, 5.5, beamDmg, true);
+      if (Math.random() < 0.45) {
+        this.spawnParticles(this.orbitalSweepX, 0.8, this.orbitalBeam.position.z, 0x38e8ff, 3, 8);
+      }
+
+      if (this.orbitalActiveTimer <= 0) {
+        this.orbitalBeam.visible = false;
+      }
+      if (this.state !== 'playing') return;
+    }
+
     // Update Mech companion
     if (this.mechTimer > 0 && this.mechMesh) {
       this.mechTimer -= dt;
-      const mechTargetX = THREE.MathUtils.clamp(this.playerX + (this.playerX > 0 ? -1.8 : 1.8), -BRIDGE.PLAYABLE_HALF_X + 0.4, BRIDGE.PLAYABLE_HALF_X - 0.4);
+      const mechTargetX = THREE.MathUtils.clamp(
+        this.playerX + (this.playerX > 0 ? -1.8 : 1.8),
+        -BRIDGE.PLAYABLE_HALF_X + 0.4,
+        BRIDGE.PLAYABLE_HALF_X - 0.4
+      );
       this.mechMesh.position.x = THREE.MathUtils.lerp(this.mechMesh.position.x, mechTargetX, Math.min(1, dt * 6));
       this.mechMesh.position.z = BRIDGE.PLAYER_Z + 1.25;
 
@@ -650,10 +953,48 @@ export class BridgeBlitzGame {
 
     // Auto-fire squad weapons
     const def = WEAPONS[this.weaponId] || WEAPONS.rifle;
+    const evoRofMult = this.weaponTier === 3 ? 1.3 : this.weaponTier === 2 ? 1.15 : 1;
     this.fireCooldown -= dt;
     if (this.fireCooldown <= 0 && this.squadCount > 0) {
-      this.fireCooldown = 1 / (def.fireRate * this.modifiers.fireRateMult);
+      this.fireCooldown = 1 / (def.fireRate * this.modifiers.fireRateMult * this.runBuffs.rofMult * evoRofMult);
       this.fireSquadWeapons();
+    }
+
+    // Boss Telegraphed Slam Attack (#51)
+    if (this.bossEntity) {
+      this.bossSlamTimer -= dt;
+      if (this.bossSlamTimer <= 0) {
+        this.bossSlamTimer = 4.6;
+        const laneX = THREE.MathUtils.clamp(this.playerX, -BRIDGE.PLAYABLE_HALF_X + 1.2, BRIDGE.PLAYABLE_HALF_X - 1.2);
+        const mesh = createTelegraphMesh(laneX, 3.8);
+        this.worldGroup.add(mesh);
+        this.entities.telegraphs.push({ mesh, x: laneX, width: 3.8, timer: 1.35 });
+      }
+    }
+
+    for (let i = this.entities.telegraphs.length - 1; i >= 0; i--) {
+      const tel = this.entities.telegraphs[i];
+      tel.timer -= dt;
+      tel.mesh.material.opacity = 0.28 + Math.abs(Math.sin(this.elapsed * 18)) * 0.45;
+      if (tel.timer <= 0) {
+        // Detonate boss slam on this lane!
+        sfx.playExplosion();
+        this.addShake(0.35, 0.4);
+        this.spawnParticles(tel.x, 1.0, BRIDGE.PLAYER_Z - 1, 0xff2640, 18, 10);
+        if (Math.abs(this.playerX - tel.x) <= tel.width * 0.55) {
+          const loss = Math.max(2, Math.ceil(this.squadCount * 0.28));
+          this.squadCount -= loss;
+          this.emitPopup(this.playerX, 2.2, BRIDGE.PLAYER_Z, `-${loss} SLAM!`, 'neg');
+          this.syncSoldierMeshes();
+          if (this.squadCount <= 0) {
+            this.handleGameOver();
+            return;
+          }
+        }
+        tel.mesh.material?.dispose();
+        this.worldGroup.remove(tel.mesh);
+        this.entities.telegraphs.splice(i, 1);
+      }
     }
 
     // Spawning directors
@@ -715,11 +1056,11 @@ export class BridgeBlitzGame {
           if (dx * dx + dz * dz <= r * r) {
             b.hitSet.add(zmb);
             if (b.splash > 0) {
-              this.applySplashDamage(bx, bz, b.splash, b.damage);
+              this.applySplashDamage(bx, bz, b.splash, b.damage, true);
               this.spawnParticles(bx, 1.0, bz, 0xff88ff, 8, 7);
               zi = Math.min(zi, this.entities.zombies.length);
             } else {
-              this.damageZombie(zi, b.damage);
+              this.damageZombie(zi, b.damage, false, true);
             }
             sfx.playHit();
             b.pierce -= 1;
@@ -732,7 +1073,7 @@ export class BridgeBlitzGame {
       }
 
       // 2. Check Barrels
-      if (!consumed) {
+      if (!consumed && this.state === 'playing') {
         for (let bi = this.entities.barrels.length - 1; bi >= 0; bi--) {
           const bar = this.entities.barrels[bi];
           const dx = bx - bar.mesh.position.x;
@@ -749,7 +1090,7 @@ export class BridgeBlitzGame {
       }
 
       // 3. Check Mech Crates
-      if (!consumed) {
+      if (!consumed && this.state === 'playing') {
         for (let ci = this.entities.crates.length - 1; ci >= 0; ci--) {
           const cr = this.entities.crates[ci];
           if (
@@ -767,7 +1108,7 @@ export class BridgeBlitzGame {
               this.worldGroup.remove(cr.mesh);
               this.entities.crates.splice(ci, 1);
               this.coinsEarned += Math.round(40 * this.modifiers.coinMult);
-              this.score += 180;
+              this.score += 180 * this.getComboMultiplier();
               this.deployMech(22);
             }
             break;
@@ -775,8 +1116,8 @@ export class BridgeBlitzGame {
         }
       }
 
-      // 4. Check Weapon Bubbles
-      if (!consumed) {
+      // 4. Check Weapon Bubbles (#16 Weapon Evolution MK-I -> MK-II -> MK-III!)
+      if (!consumed && this.state === 'playing') {
         for (let wi = this.entities.bubbles.length - 1; wi >= 0; wi--) {
           const bub = this.entities.bubbles[wi];
           const dx = bx - bub.mesh.position.x;
@@ -788,21 +1129,27 @@ export class BridgeBlitzGame {
             consumed = true;
             if (bub.hp <= 0) {
               const wDef = WEAPONS[bub.weaponId];
-              this.weaponId = bub.weaponId;
+              if (this.weaponId === bub.weaponId && this.weaponTier < 3) {
+                this.weaponTier += 1;
+                this.callbacks.onToast?.(`⬆ ${wDef.name} EVOLVED TO MK-${this.weaponTier}!`);
+              } else {
+                this.weaponId = bub.weaponId;
+                this.weaponTier = 1;
+                this.callbacks.onToast?.(`🔫 ${wDef.name} EQUIPPED!`);
+              }
               this.spawnParticles(bub.mesh.position.x, 1.5, bub.mesh.position.z, wDef.color, 16, 8);
               disposeDynamicTextures(bub.mesh);
               this.worldGroup.remove(bub.mesh);
               this.entities.bubbles.splice(wi, 1);
               sfx.playPowerup();
-              this.callbacks.onToast?.(`🔫 ${wDef.name} EQUIPPED!`);
             }
             break;
           }
         }
       }
 
-      // 5. Check Shootable Math Gates (shoot red gates to flip them blue!)
-      if (!consumed) {
+      // 5. Check Shootable Math Gates (#84 ascending pitch!)
+      if (!consumed && this.state === 'playing') {
         for (const g of this.entities.gates) {
           if (g.triggered || g.op !== 'add') continue;
           if (
@@ -812,10 +1159,15 @@ export class BridgeBlitzGame {
             g.shotAccum += 1;
             if (g.shotAccum >= g.hitsPerStep) {
               g.shotAccum = 0;
+              const wasNeg = g.value < 0;
               g.value = Math.min(25, g.value + 1);
+              const flipped = wasNeg && g.value >= 0;
               g.mesh.userData.updateVisual(g.op, g.value);
-              g.mesh.scale.set(1.06, 1.06, 1.06);
-              sfx.playHit();
+              g.mesh.scale.set(1.07, 1.07, 1.07);
+              sfx.playGateTick(g.value, flipped);
+              if (flipped) {
+                this.emitPopup(g.mesh.position.x, 2.8, g.mesh.position.z, 'FLIPPED!', 'pos');
+              }
             }
             consumed = true;
             break;
@@ -830,28 +1182,50 @@ export class BridgeBlitzGame {
       if (this.state !== 'playing') return;
     }
 
-    // Update Gates
+    // Update Gates (#31 sliding + #34 stat gates)
     for (let i = this.entities.gates.length - 1; i >= 0; i--) {
       const g = this.entities.gates[i];
       g.mesh.position.z += scrollSpeed * dt;
+      if (g.sliding) {
+        g.slidePhase += dt * g.slideSpeed;
+        g.x = Math.sin(g.slidePhase) * (BRIDGE.HALF_WIDTH * 0.52);
+        g.mesh.position.x = g.x;
+      }
       g.mesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 12));
 
       if (!g.triggered && Math.abs(g.mesh.position.z - BRIDGE.PLAYER_Z) < 1.1) {
         if (Math.abs(this.playerX - g.x) <= g.width * 0.52) {
           g.triggered = true;
-          const prev = this.squadCount;
-          if (g.op === 'mul') {
-            this.squadCount = Math.min(120, Math.round(this.squadCount * g.value));
+          if (g.op === 'stat') {
+            if (g.stat === 'dmg') this.runBuffs.dmgMult += g.value;
+            else if (g.stat === 'rof') this.runBuffs.rofMult += g.value;
+            else if (g.stat === 'crit') this.runBuffs.critChance += g.value;
+            sfx.playPowerup();
+            this.spawnParticles(this.playerX, 1.6, BRIDGE.PLAYER_Z, 0xc26bff, 16, 7);
+            this.emitPopup(this.playerX, 2.4, BRIDGE.PLAYER_Z, g.label, 'pos');
+            this.callbacks.onToast?.(`★ ${g.label} ACTIVE!`);
           } else {
-            this.squadCount = Math.min(120, this.squadCount + g.value);
-          }
-          const gained = this.squadCount - prev;
-          sfx.playGate(gained >= 0);
-          this.spawnParticles(this.playerX, 1.5, BRIDGE.PLAYER_Z, gained >= 0 ? 0x36c5ff : 0xff4444, 14, 7);
-          this.syncSoldierMeshes();
-          if (this.squadCount <= 0) {
-            this.handleGameOver();
-            return;
+            const prev = this.squadCount;
+            if (g.op === 'mul') {
+              this.squadCount = Math.min(250, Math.round(this.squadCount * g.value));
+            } else {
+              this.squadCount = Math.min(250, this.squadCount + g.value);
+            }
+            const gained = this.squadCount - prev;
+            sfx.playGate(gained >= 0);
+            this.spawnParticles(this.playerX, 1.5, BRIDGE.PLAYER_Z, gained >= 0 ? 0x36c5ff : 0xff4444, 14, 7);
+            this.emitPopup(
+              this.playerX,
+              2.4,
+              BRIDGE.PLAYER_Z,
+              gained >= 0 ? `+${gained} SQUAD` : `${gained} SQUAD`,
+              gained >= 0 ? 'pos' : 'neg'
+            );
+            this.syncSoldierMeshes();
+            if (this.squadCount <= 0) {
+              this.handleGameOver();
+              return;
+            }
           }
           disposeDynamicTextures(g.mesh);
           this.worldGroup.remove(g.mesh);
@@ -873,7 +1247,6 @@ export class BridgeBlitzGame {
       cr.mesh.position.z += scrollSpeed * dt;
       cr.mesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 14));
 
-      // Collide with player squad if not destroyed
       if (
         Math.abs(cr.mesh.position.z - BRIDGE.PLAYER_Z) < cr.depth * 0.5 + 0.8 &&
         Math.abs(this.playerX - cr.x) < cr.width * 0.48
@@ -928,7 +1301,6 @@ export class BridgeBlitzGame {
       const zmb = this.entities.zombies[i];
       zmb.mesh.position.z += zmb.speed * dt;
 
-      // Subtle homing when zombies get close to the squad
       if (zmb.mesh.position.z > -18) {
         const dx = this.playerX - zmb.mesh.position.x;
         zmb.mesh.position.x += Math.sign(dx) * Math.min(Math.abs(dx), 2.8 * dt);
@@ -945,15 +1317,14 @@ export class BridgeBlitzGame {
         zmb.mesh.scale.setScalar(s);
       }
 
-      // Check contact with squad
       const dx = zmb.mesh.position.x - this.playerX;
       const dz = zmb.mesh.position.z - BRIDGE.PLAYER_Z;
-      const hitDist = zmb.radius + 0.85 + Math.min(this.squadCount * 0.04, 1.3);
+      const hitDist = zmb.radius + 0.85 + Math.min(this.squadCount * 0.035, 1.3);
       if (dx * dx + dz * dz <= hitDist * hitDist) {
         if (zmb.kind === 'boss') {
           this.squadCount = 0;
         } else {
-          const loss = zmb.kind === 'brute' ? 3 : 1;
+          const loss = zmb.kind === 'brute' ? 3 : zmb.kind === 'shield' ? 2 : 1;
           this.squadCount -= loss;
           this.worldGroup.remove(zmb.mesh);
           this.entities.zombies.splice(i, 1);
@@ -1017,6 +1388,8 @@ export class BridgeBlitzGame {
       stageNum: this.stageNum,
       kills: this.kills,
       score: this.score,
+      timeSec: this.elapsed,
+      peakSquad: this.peakSquad,
       coinsEarned: this.coinsEarned,
     });
   }
@@ -1030,6 +1403,8 @@ export class BridgeBlitzGame {
       stageNum: this.stageNum,
       kills: this.kills,
       score: this.score,
+      timeSec: this.elapsed,
+      peakSquad: this.peakSquad,
       coinsEarned: this.coinsEarned,
     });
   }
@@ -1038,15 +1413,23 @@ export class BridgeBlitzGame {
     const progress =
       this.mode === 'stage'
         ? Math.min(1, this.elapsed / this.stageConfig.durationSec)
-        : (this.elapsed % 40) / 40;
+        : (this.elapsed % 45) / 45;
+    const wDef = WEAPONS[this.weaponId] || WEAPONS.rifle;
+    const mkSuffix = this.weaponTier > 1 ? ` MK-${this.weaponTier}` : '';
     this.callbacks.onHudUpdate?.({
       squad: Math.max(0, Math.floor(this.squadCount)),
       coins: this.coinsEarned,
       score: this.score,
-      weaponName: (WEAPONS[this.weaponId] || WEAPONS.rifle).name,
+      combo: this.comboCount,
+      comboMult: this.getComboMultiplier(),
+      orbitalCharge: this.orbitalCharge,
+      weaponName: `${wDef.name}${mkSuffix}`,
       mechActive: this.mechTimer > 0,
       mechTime: Math.ceil(this.mechTimer),
-      stageLabel: this.mode === 'endless' ? `ENDLESS · ${Math.floor(this.elapsed)}s` : `STAGE ${this.stageNum}`,
+      stageLabel:
+        this.mode === 'endless'
+          ? `ENDLESS · ${this.currentBiome.name} · ${Math.floor(this.elapsed)}s`
+          : `STAGE ${this.stageNum} · ${this.currentBiome.name}`,
       progress,
       boss: this.bossEntity
         ? {
@@ -1063,7 +1446,6 @@ export class BridgeBlitzGame {
     this.lastTime = now;
 
     if (this.state === 'menu') {
-      // Gentle live animated bridge background on the menu screen!
       this.env.update(dt, 6.5);
     } else {
       this.update(dt);

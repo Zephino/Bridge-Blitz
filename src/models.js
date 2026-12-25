@@ -15,6 +15,12 @@ const MAT = {
   soldierVest: new THREE.MeshStandardMaterial({ color: 0x9c8b4e, roughness: 0.7 }),
   soldierSkin: new THREE.MeshStandardMaterial({ color: 0x2d2420, roughness: 0.6 }),
   soldierHelmet: new THREE.MeshStandardMaterial({ color: 0x162447, roughness: 0.4 }),
+
+  eliteSuit: new THREE.MeshStandardMaterial({ color: 0xf2b705, metalness: 0.55, roughness: 0.25 }),
+  eliteVest: new THREE.MeshStandardMaterial({ color: 0xfff0a6, metalness: 0.45, roughness: 0.3 }),
+  eliteHelmet: new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 0.65, roughness: 0.2 }),
+  eliteVisor: new THREE.MeshBasicMaterial({ color: 0x45f2ff }),
+
   gunMetal: new THREE.MeshStandardMaterial({ color: 0x22262e, metalness: 0.6, roughness: 0.35 }),
   muzzleFlash: new THREE.MeshBasicMaterial({ color: 0xffc44d, transparent: true, opacity: 0.95 }),
 
@@ -28,6 +34,14 @@ const MAT = {
   zombieClothesB: new THREE.MeshStandardMaterial({ color: 0x39454e, roughness: 0.9 }),
   zombieClothesC: new THREE.MeshStandardMaterial({ color: 0x5c3636, roughness: 0.9 }),
   bruteArmor: new THREE.MeshStandardMaterial({ color: 0x3a2a2e, roughness: 0.6, metalness: 0.3 }),
+  shieldMetal: new THREE.MeshStandardMaterial({ color: 0x627285, metalness: 0.72, roughness: 0.3 }),
+  shieldStripe: new THREE.MeshBasicMaterial({ color: 0x36b5ff }),
+  exploderGlow: new THREE.MeshStandardMaterial({
+    color: 0x8ef238,
+    emissive: 0x64d91a,
+    emissiveIntensity: 0.75,
+    roughness: 0.4,
+  }),
   bossSkin: new THREE.MeshStandardMaterial({ color: 0x4a242c, roughness: 0.65 }),
   bossGlow: new THREE.MeshBasicMaterial({ color: 0xff2e4c }),
 
@@ -45,8 +59,6 @@ const MAT = {
 
   guardrail: new THREE.MeshStandardMaterial({ color: 0x5c6670, roughness: 0.55, metalness: 0.4 }),
   curb: new THREE.MeshStandardMaterial({ color: 0x8d959c, roughness: 0.85 }),
-  dividerRed: new THREE.MeshStandardMaterial({ color: 0xc93b3b, roughness: 0.5 }),
-  dividerYellow: new THREE.MeshStandardMaterial({ color: 0xe6b82e, roughness: 0.5 }),
 };
 
 function makeRoadTexture() {
@@ -55,11 +67,9 @@ function makeRoadTexture() {
   c.height = 512;
   const ctx = c.getContext('2d');
 
-  // Concrete bridge deck base
   ctx.fillStyle = '#9b968f';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle surface grain
   for (let i = 0; i < 4200; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
@@ -68,7 +78,6 @@ function makeRoadTexture() {
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Expansion joint lines
   ctx.strokeStyle = 'rgba(50, 48, 45, 0.35)';
   ctx.lineWidth = 4;
   for (let y = 0; y < 512; y += 128) {
@@ -78,7 +87,6 @@ function makeRoadTexture() {
     ctx.stroke();
   }
 
-  // Subtle edge wear
   const gradL = ctx.createLinearGradient(0, 0, 64, 0);
   gradL.addColorStop(0, 'rgba(40,40,40,0.28)');
   gradL.addColorStop(1, 'rgba(40,40,40,0)');
@@ -91,7 +99,6 @@ function makeRoadTexture() {
   ctx.fillStyle = gradR;
   ctx.fillRect(448, 0, 64, 512);
 
-  // Center dashed lane guide
   ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
   for (let y = 16; y < 512; y += 64) {
     ctx.fillRect(253, y, 6, 32);
@@ -129,10 +136,9 @@ function makeWaterTexture() {
   return tex;
 }
 
-export function createEnvironment(scene) {
+export function createEnvironment(scene, hemiLight, sunLight) {
   const envGroup = new THREE.Group();
 
-  // Bridge deck
   const roadTex = makeRoadTexture();
   const deckGeo = new THREE.BoxGeometry(BRIDGE.WIDTH, 1.2, BRIDGE.LENGTH);
   const deckMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88 });
@@ -141,7 +147,6 @@ export function createEnvironment(scene) {
   deck.receiveShadow = true;
   envGroup.add(deck);
 
-  // Side curbs & guardrails
   const railZ = -BRIDGE.LENGTH * 0.5 + 30;
   for (const side of [-1, 1]) {
     const xEdge = side * (BRIDGE.HALF_WIDTH + 0.28);
@@ -159,7 +164,6 @@ export function createEnvironment(scene) {
     envGroup.add(midRail);
   }
 
-  // Scrolling guardrail posts
   const posts = [];
   const postSpacing = 6;
   const postCount = 26;
@@ -174,7 +178,6 @@ export function createEnvironment(scene) {
     }
   }
 
-  // Water plane
   const waterTex = makeWaterTexture();
   const waterGeo = new THREE.PlaneGeometry(240, 260);
   const waterMat = new THREE.MeshStandardMaterial({
@@ -187,7 +190,6 @@ export function createEnvironment(scene) {
   water.position.set(0, -4.8, -60);
   envGroup.add(water);
 
-  // Distant hazy city skyline blocks on both sides
   const cityMat = new THREE.MeshStandardMaterial({ color: 0x8ea3b5, roughness: 0.95 });
   for (let i = 0; i < 36; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -207,6 +209,23 @@ export function createEnvironment(scene) {
   scene.add(envGroup);
 
   return {
+    setBiome(biome) {
+      if (!biome) return;
+      scene.background.setHex(biome.sky);
+      scene.fog.color.setHex(biome.fog);
+      scene.fog.density = biome.fogDensity;
+      if (hemiLight) {
+        hemiLight.color.setHex(biome.hemiSky);
+        hemiLight.groundColor.setHex(biome.hemiGround);
+      }
+      if (sunLight) {
+        sunLight.color.setHex(biome.sunColor);
+        sunLight.intensity = biome.sunIntensity;
+      }
+      waterMat.color.setHex(biome.waterTint);
+      deckMat.color.setHex(biome.deckTint);
+      cityMat.color.setHex(biome.cityColor);
+    },
     update(dt, scrollSpeed) {
       roadTex.offset.y -= (scrollSpeed * dt) / 10.7;
       waterTex.offset.y -= (scrollSpeed * dt) / 28;
@@ -220,43 +239,50 @@ export function createEnvironment(scene) {
   };
 }
 
-export function createSoldierMesh() {
+export function createSoldierMesh(isElite = false) {
   const root = new THREE.Group();
+  const suitMat = isElite ? MAT.eliteSuit : MAT.soldierSuit;
+  const vestMat = isElite ? MAT.eliteVest : MAT.soldierVest;
+  const helmetMat = isElite ? MAT.eliteHelmet : MAT.soldierHelmet;
 
-  // Legs
-  const leftLeg = new THREE.Mesh(GEO.box, MAT.soldierSuit);
+  const leftLeg = new THREE.Mesh(GEO.box, suitMat);
   leftLeg.scale.set(0.24, 0.62, 0.26);
   leftLeg.position.set(-0.15, 0.31, 0);
   root.add(leftLeg);
 
-  const rightLeg = new THREE.Mesh(GEO.box, MAT.soldierSuit);
+  const rightLeg = new THREE.Mesh(GEO.box, suitMat);
   rightLeg.scale.set(0.24, 0.62, 0.26);
   rightLeg.position.set(0.15, 0.31, 0);
   root.add(rightLeg);
 
-  // Torso + tactical vest
-  const torso = new THREE.Mesh(GEO.box, MAT.soldierSuit);
+  const torso = new THREE.Mesh(GEO.box, suitMat);
   torso.scale.set(0.56, 0.64, 0.34);
   torso.position.set(0, 0.92, 0);
   root.add(torso);
 
-  const vest = new THREE.Mesh(GEO.box, MAT.soldierVest);
+  const vest = new THREE.Mesh(GEO.box, vestMat);
   vest.scale.set(0.61, 0.48, 0.40);
   vest.position.set(0, 0.94, 0);
   root.add(vest);
 
-  // Head + helmet
   const head = new THREE.Mesh(GEO.sphere, MAT.soldierSkin);
   head.scale.set(0.36, 0.38, 0.36);
   head.position.set(0, 1.42, 0);
   root.add(head);
 
-  const helmet = new THREE.Mesh(GEO.sphere, MAT.soldierHelmet);
+  const helmet = new THREE.Mesh(GEO.sphere, helmetMat);
   helmet.scale.set(0.41, 0.28, 0.41);
   helmet.position.set(0, 1.50, 0);
   root.add(helmet);
 
-  // Rifle pointing forward (-Z)
+  if (isElite) {
+    const visor = new THREE.Mesh(GEO.box, MAT.eliteVisor);
+    visor.scale.set(0.32, 0.1, 0.18);
+    visor.position.set(0, 1.44, -0.15);
+    root.add(visor);
+    root.scale.setScalar(1.22);
+  }
+
   const gun = new THREE.Mesh(GEO.box, MAT.gunMetal);
   gun.scale.set(0.12, 0.14, 0.95);
   gun.position.set(0.24, 1.0, -0.45);
@@ -269,14 +295,13 @@ export function createSoldierMesh() {
   muzzle.visible = false;
   root.add(muzzle);
 
-  root.userData = { leftLeg, rightLeg, muzzle, flashTimer: 0, phase: Math.random() * Math.PI * 2 };
+  root.userData = { leftLeg, rightLeg, muzzle, flashTimer: 0, phase: Math.random() * Math.PI * 2, isElite };
   return root;
 }
 
 export function createMechMesh() {
   const root = new THREE.Group();
 
-  // Heavy legs
   const leftLeg = new THREE.Mesh(GEO.box, MAT.mechArmor);
   leftLeg.scale.set(0.58, 1.25, 0.65);
   leftLeg.position.set(-0.58, 0.62, 0);
@@ -287,7 +312,6 @@ export function createMechMesh() {
   rightLeg.position.set(0.58, 0.62, 0);
   root.add(rightLeg);
 
-  // Pelvis & armored chassis
   const pelvis = new THREE.Mesh(GEO.box, MAT.mechDark);
   pelvis.scale.set(1.45, 0.45, 0.9);
   pelvis.position.set(0, 1.35, 0);
@@ -298,13 +322,11 @@ export function createMechMesh() {
   body.position.set(0, 2.2, 0);
   root.add(body);
 
-  // Cockpit visor
   const visor = new THREE.Mesh(GEO.box, MAT.mechVisor);
   visor.scale.set(0.85, 0.36, 0.2);
   visor.position.set(0, 2.45, -0.66);
   root.add(visor);
 
-  // Dual autocannons
   const cannonL = new THREE.Mesh(GEO.cyl, MAT.mechDark);
   cannonL.scale.set(0.32, 1.65, 0.32);
   cannonL.rotation.x = Math.PI / 2;
@@ -339,15 +361,34 @@ export function createZombieMesh(kind = 'runner') {
   const root = new THREE.Group();
   const isBoss = kind === 'boss';
   const isBrute = kind === 'brute';
-  const scale = isBoss ? 3.1 : isBrute ? 1.55 : 0.92 + Math.random() * 0.16;
+  const isShield = kind === 'shield';
+  const isExploder = kind === 'exploder';
 
-  const skinMat = isBoss ? MAT.bossSkin : Math.random() > 0.5 ? MAT.zombieSkinA : MAT.zombieSkinB;
-  const clothesPool = [MAT.zombieClothesA, MAT.zombieClothesB, MAT.zombieClothesC];
-  const clothesMat = isBoss
-    ? MAT.bruteArmor
+  const scale = isBoss
+    ? 3.1
     : isBrute
-    ? MAT.bruteArmor
-    : clothesPool[Math.floor(Math.random() * clothesPool.length)];
+    ? 1.55
+    : isShield
+    ? 1.25
+    : isExploder
+    ? 1.2
+    : 0.92 + Math.random() * 0.16;
+
+  const skinMat = isBoss
+    ? MAT.bossSkin
+    : isExploder
+    ? MAT.exploderGlow
+    : Math.random() > 0.5
+    ? MAT.zombieSkinA
+    : MAT.zombieSkinB;
+
+  const clothesPool = [MAT.zombieClothesA, MAT.zombieClothesB, MAT.zombieClothesC];
+  const clothesMat =
+    isBoss || isBrute || isShield
+      ? MAT.bruteArmor
+      : isExploder
+      ? MAT.exploderGlow
+      : clothesPool[Math.floor(Math.random() * clothesPool.length)];
 
   const leftLeg = new THREE.Mesh(GEO.box, clothesMat);
   leftLeg.scale.set(0.22, 0.6, 0.24);
@@ -360,7 +401,7 @@ export function createZombieMesh(kind = 'runner') {
   root.add(rightLeg);
 
   const torso = new THREE.Mesh(GEO.box, clothesMat);
-  torso.scale.set(0.54, 0.66, 0.32);
+  torso.scale.set(isExploder ? 0.78 : 0.54, 0.66, isExploder ? 0.58 : 0.32);
   torso.position.set(0, 0.92, 0.04);
   torso.rotation.x = 0.15;
   root.add(torso);
@@ -370,7 +411,6 @@ export function createZombieMesh(kind = 'runner') {
   head.position.set(0, 1.44, 0.08);
   root.add(head);
 
-  // Outstretched zombie arms pointing toward player (+Z)
   const armL = new THREE.Mesh(GEO.box, skinMat);
   armL.scale.set(0.16, 0.16, 0.58);
   armL.position.set(-0.34, 1.05, 0.32);
@@ -380,6 +420,19 @@ export function createZombieMesh(kind = 'runner') {
   armR.scale.set(0.16, 0.16, 0.58);
   armR.position.set(0.34, 1.05, 0.32);
   root.add(armR);
+
+  // Riot Shield in front!
+  if (isShield) {
+    const shield = new THREE.Mesh(GEO.box, MAT.shieldMetal);
+    shield.scale.set(1.08, 1.38, 0.14);
+    shield.position.set(0, 0.92, 0.54);
+    root.add(shield);
+
+    const strip = new THREE.Mesh(GEO.box, MAT.shieldStripe);
+    strip.scale.set(0.75, 0.16, 0.16);
+    strip.position.set(0, 1.25, 0.55);
+    root.add(strip);
+  }
 
   if (isBoss || isBrute) {
     const eyeL = new THREE.Mesh(GEO.box, MAT.bossGlow);
@@ -398,14 +451,16 @@ export function createZombieMesh(kind = 'runner') {
   return root;
 }
 
-// Dynamic label canvas helper for gates, crates, barrels
-function drawGateCanvas(ctx, w, h, label, isPositive) {
+function drawGateCanvas(ctx, w, h, label, mode) {
   ctx.clearRect(0, 0, w, h);
 
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  if (isPositive) {
-    grad.addColorStop(0, 'rgba(30, 144, 255, 0.85)');
-    grad.addColorStop(1, 'rgba(0, 212, 255, 0.65)');
+  if (mode === 'stat') {
+    grad.addColorStop(0, 'rgba(155, 58, 255, 0.90)');
+    grad.addColorStop(1, 'rgba(245, 166, 35, 0.72)');
+  } else if (mode === 'pos') {
+    grad.addColorStop(0, 'rgba(30, 144, 255, 0.86)');
+    grad.addColorStop(1, 'rgba(0, 212, 255, 0.66)');
   } else {
     grad.addColorStop(0, 'rgba(235, 38, 38, 0.88)');
     grad.addColorStop(1, 'rgba(255, 115, 38, 0.70)');
@@ -413,21 +468,31 @@ function drawGateCanvas(ctx, w, h, label, isPositive) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = isPositive ? '#b8f2ff' : '#ffd2a8';
+  ctx.strokeStyle = mode === 'stat' ? '#ffe599' : mode === 'pos' ? '#b8f2ff' : '#ffd2a8';
   ctx.lineWidth = 10;
   ctx.strokeRect(5, 5, w - 10, h - 10);
 
-  ctx.font = '900 132px Impact, "Arial Black", sans-serif';
+  // Colorblind-friendly indicator symbol at top-left
+  const sym = mode === 'stat' ? '★' : mode === 'pos' ? '▲' : '▼';
+  ctx.font = '900 44px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(sym, 22, 16);
+
+  // Main label
+  const fontSize = mode === 'stat' ? 86 : 132;
+  ctx.font = `900 ${fontSize}px Impact, "Arial Black", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 14;
   ctx.strokeStyle = '#111111';
-  ctx.strokeText(label, w / 2, h / 2 + 4);
+  ctx.strokeText(label, w / 2, h / 2 + 8);
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(label, w / 2, h / 2 + 4);
+  ctx.fillText(label, w / 2, h / 2 + 8);
 }
 
-export function createGateMesh(op, value) {
+export function createGateMesh(op, value, customLabel = null) {
   const group = new THREE.Group();
   const gateW = BRIDGE.HALF_WIDTH - 0.55;
   const gateH = 2.65;
@@ -460,62 +525,59 @@ export function createGateMesh(op, value) {
   pillarR.position.set(gateW * 0.5, gateH * 0.5 + 0.1, 0);
   group.add(pillarR);
 
-  function updateVisual(curOp, curVal) {
-    const isPos = curOp === 'mul' || (curOp === 'add' && curVal >= 0);
-    const label =
-      curOp === 'mul'
-        ? `×${curVal}`
-        : curVal >= 0
-        ? `+${curVal}`
-        : `${curVal}`;
-    drawGateCanvas(ctx, canvas.width, canvas.height, label, isPos);
+  function updateVisual(curOp, curVal, lbl = customLabel) {
+    let mode = 'neg';
+    let text = '';
+    if (curOp === 'stat') {
+      mode = 'stat';
+      text = lbl || '+DMG';
+    } else if (curOp === 'mul') {
+      mode = 'pos';
+      text = `×${curVal}`;
+    } else {
+      mode = curVal >= 0 ? 'pos' : 'neg';
+      text = curVal >= 0 ? `+${curVal}` : `${curVal}`;
+    }
+    drawGateCanvas(ctx, canvas.width, canvas.height, text, mode);
     tex.needsUpdate = true;
-    pillarMat.color.setHex(isPos ? 0x19a7ff : 0xe63946);
+    pillarMat.color.setHex(mode === 'stat' ? 0xc26bff : mode === 'pos' ? 0x19a7ff : 0xe63946);
   }
 
-  updateVisual(op, value);
+  updateVisual(op, value, customLabel);
   group.userData = { updateVisual, width: gateW, height: gateH };
   return group;
 }
 
 function drawMechCrateCanvas(ctx, w, h, hp) {
-  // Sandstone textured block
   ctx.fillStyle = '#d9b56c';
   ctx.fillRect(0, 0, w, h);
 
-  // Rocky mottling
   for (let i = 0; i < 600; i++) {
     ctx.fillStyle = Math.random() > 0.5 ? 'rgba(170,125,52,0.22)' : 'rgba(250,232,175,0.2)';
     ctx.fillRect(Math.random() * w, Math.random() * h, 6 + Math.random() * 14, 6 + Math.random() * 14);
   }
 
-  // Stylized Mech silhouette emblem
   ctx.save();
   ctx.translate(w / 2, h * 0.42);
   ctx.fillStyle = '#e8c47a';
   ctx.strokeStyle = '#332211';
   ctx.lineWidth = 8;
 
-  // Mech torso
   ctx.fillRect(-56, -75, 112, 92);
   ctx.strokeRect(-56, -75, 112, 92);
-  // Cockpit
   ctx.fillStyle = '#3a2b1a';
   ctx.fillRect(-26, -55, 52, 42);
-  // Arms/cannons
   ctx.fillStyle = '#c99b4a';
   ctx.fillRect(-94, -60, 32, 85);
   ctx.strokeRect(-94, -60, 32, 85);
   ctx.fillRect(62, -60, 32, 85);
   ctx.strokeRect(62, -60, 32, 85);
-  // Legs
   ctx.fillRect(-50, 22, 36, 78);
   ctx.strokeRect(-50, 22, 36, 78);
   ctx.fillRect(14, 22, 36, 78);
   ctx.strokeRect(14, 22, 36, 78);
   ctx.restore();
 
-  // Huge outlined HP number at bottom (like 984 in screenshot)
   ctx.font = '900 120px Impact, "Arial Black", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -559,14 +621,8 @@ export function createMechCrateMesh(hp) {
   return group;
 }
 
-function drawBadgeCanvas(ctx, w, h, text, bgColor = 'rgba(0,0,0,0.45)') {
+function drawBadgeCanvas(ctx, w, h, text) {
   ctx.clearRect(0, 0, w, h);
-  if (bgColor) {
-    ctx.fillStyle = bgColor;
-    ctx.beginPath();
-    ctx.roundRect(12, 16, w - 24, h - 32, 24);
-    ctx.fill();
-  }
   ctx.font = '900 104px Impact, "Arial Black", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -595,7 +651,6 @@ export function createBarrelMesh(hp) {
   band2.position.y = 0.55;
   group.add(band2);
 
-  // Floating HP label
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 140;
@@ -609,7 +664,7 @@ export function createBarrelMesh(hp) {
   group.add(sprite);
 
   function updateHp(curHp) {
-    drawBadgeCanvas(ctx, canvas.width, canvas.height, String(Math.max(0, Math.ceil(curHp))), null);
+    drawBadgeCanvas(ctx, canvas.width, canvas.height, String(Math.max(0, Math.ceil(curHp))));
     tex.needsUpdate = true;
   }
   updateHp(hp);
@@ -622,13 +677,11 @@ export function createWeaponBubbleMesh(weaponId, hp) {
   const group = new THREE.Group();
   const def = WEAPONS[weaponId] || WEAPONS.smg;
 
-  // Translucent blue bubble sphere
   const orb = new THREE.Mesh(GEO.sphere, MAT.bubbleShell);
   orb.scale.setScalar(2.65);
   orb.position.y = 1.55;
   group.add(orb);
 
-  // Glowing 3D weapon silhouette inside
   const gunGroup = new THREE.Group();
   const gunMat = new THREE.MeshStandardMaterial({
     color: def.color,
@@ -657,7 +710,6 @@ export function createWeaponBubbleMesh(weaponId, hp) {
   gunGroup.position.y = 1.55;
   group.add(gunGroup);
 
-  // HP + Weapon tag
   const canvas = document.createElement('canvas');
   canvas.width = 320;
   canvas.height = 140;
@@ -693,18 +745,33 @@ export function createWeaponBubbleMesh(weaponId, hp) {
   return group;
 }
 
-export function createLaneDividerMesh() {
+export function createTelegraphMesh(x, width = 3.8) {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xff2640,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, 65), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, 0.08, -14);
+  return mesh;
+}
+
+export function createOrbitalBeamMesh() {
   const group = new THREE.Group();
-  const base = new THREE.Mesh(GEO.box, MAT.dividerRed);
-  base.scale.set(0.45, 1.3, 0.85);
-  base.position.y = 0.65;
-  group.add(base);
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+  const outerMat = new THREE.MeshBasicMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.45 });
 
-  const stripe = new THREE.Mesh(GEO.box, MAT.dividerYellow);
-  stripe.scale.set(0.48, 0.25, 0.88);
-  stripe.position.y = 0.95;
-  group.add(stripe);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 42, 14), coreMat);
+  core.position.y = 21;
+  group.add(core);
 
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 42, 16), outerMat);
+  outer.position.y = 21;
+  group.add(outer);
+
+  group.userData = { coreMat, outerMat };
   return group;
 }
 

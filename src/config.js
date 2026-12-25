@@ -1,3 +1,5 @@
+export const GAME_VERSION = '00.02.00';
+
 export const BRIDGE = {
   WIDTH: 11.2,
   HALF_WIDTH: 5.6,
@@ -7,6 +9,79 @@ export const BRIDGE = {
   DESPAWN_Z: 24,
   LENGTH: 150,
 };
+
+export const BIOMES = [
+  {
+    id: 'metro',
+    name: 'DAYLIGHT METRO',
+    sky: 0xc2d5e3,
+    fog: 0xc2d5e3,
+    fogDensity: 0.0082,
+    hemiSky: 0xf2f8ff,
+    hemiGround: 0x616c78,
+    sunColor: 0xfff5e4,
+    sunIntensity: 1.1,
+    waterTint: 0xffffff,
+    deckTint: 0xffffff,
+    cityColor: 0x8ea3b5,
+  },
+  {
+    id: 'sunset',
+    name: 'GOLDEN SUNSET',
+    sky: 0xe89968,
+    fog: 0xd9845b,
+    fogDensity: 0.009,
+    hemiSky: 0xffd2a6,
+    hemiGround: 0x5c3c42,
+    sunColor: 0xffb366,
+    sunIntensity: 1.25,
+    waterTint: 0x886b8f,
+    deckTint: 0xffdfc4,
+    cityColor: 0x6b4757,
+  },
+  {
+    id: 'neon',
+    name: 'NEON NIGHT',
+    sky: 0x10182b,
+    fog: 0x131d36,
+    fogDensity: 0.0095,
+    hemiSky: 0x5688ff,
+    hemiGround: 0x261438,
+    sunColor: 0x8ae8ff,
+    sunIntensity: 0.95,
+    waterTint: 0x3b6399,
+    deckTint: 0x9ab0d4,
+    cityColor: 0x202c4d,
+  },
+  {
+    id: 'canyon',
+    name: 'DESERT CANYON',
+    sky: 0xe6c89c,
+    fog: 0xd9b382,
+    fogDensity: 0.0085,
+    hemiSky: 0xfff0d4,
+    hemiGround: 0x7d5336,
+    sunColor: 0xffe4b5,
+    sunIntensity: 1.2,
+    waterTint: 0x7aa39e,
+    deckTint: 0xf5dec0,
+    cityColor: 0xa87654,
+  },
+  {
+    id: 'frozen',
+    name: 'FROZEN OVERPASS',
+    sky: 0xd4eaf7,
+    fog: 0xcce4f5,
+    fogDensity: 0.0088,
+    hemiSky: 0xffffff,
+    hemiGround: 0x6d8aa3,
+    sunColor: 0xe8f6ff,
+    sunIntensity: 1.15,
+    waterTint: 0x9ad4f5,
+    deckTint: 0xdcf0ff,
+    cityColor: 0x85a9c4,
+  },
+];
 
 export const WEAPONS = {
   rifle: {
@@ -97,6 +172,63 @@ export const WEAPONS = {
 
 export const WEAPON_DROP_POOL = ['smg', 'shotgun', 'sniper', 'plasma', 'minigun'];
 
+export const RUN_PERKS = [
+  {
+    id: 'crit',
+    icon: '🎯',
+    name: 'Crit Mastery',
+    desc: '+20% Critical Hit chance (2× damage).',
+  },
+  {
+    id: 'rof',
+    icon: '⚡',
+    name: 'Overclocked Barrels',
+    desc: '+22% Fire Rate for the rest of this run.',
+  },
+  {
+    id: 'dmg',
+    icon: '💥',
+    name: 'Heavy Rounds',
+    desc: '+25% Bullet & Mech damage this run.',
+  },
+  {
+    id: 'pierce',
+    icon: '🗡️',
+    name: 'Armor Piercing',
+    desc: '+1 Bullet Pierce through hordes.',
+  },
+  {
+    id: 'explosive',
+    icon: '🔥',
+    name: 'Volatile Kills',
+    desc: 'Killed zombies burst for AoE splash damage.',
+  },
+  {
+    id: 'reinforce',
+    icon: '🛡️',
+    name: 'Drop Pod Squad',
+    desc: 'Immediately reinforce with +6 soldiers.',
+  },
+  {
+    id: 'orbital',
+    icon: '🛰️',
+    name: 'Orbital Capacitor',
+    desc: 'Orbital Laser charges 35% faster & fills now.',
+  },
+  {
+    id: 'mech',
+    icon: '🤖',
+    name: 'Mech Overdrive',
+    desc: 'Deploy a Mech immediately (+12s duration).',
+  },
+];
+
+export const STAT_GATE_DEFS = [
+  { stat: 'dmg', label: '+20% DMG', amount: 0.2 },
+  { stat: 'rof', label: '+15% ROF', amount: 0.15 },
+  { stat: 'crit', label: '+15% CRIT', amount: 0.15 },
+];
+
 export const UPGRADES = [
   {
     id: 'startSquad',
@@ -142,14 +274,16 @@ export function getUpgradeCost(upgrade, level) {
 
 export function getStageConfig(stageNum) {
   const s = Math.max(1, stageNum);
+  const biome = BIOMES[(s - 1) % BIOMES.length];
   return {
     stage: s,
+    biome,
     durationSec: 52 + Math.min(s * 6, 36),
     scrollSpeed: 13.5 + Math.min(s * 0.65, 5.5),
     zombieHpScale: 1 + (s - 1) * 0.42,
     zombieSpeed: 10.5 + Math.min(s * 0.45, 4.5),
     crateHpScale: 1 + (s - 1) * 0.45,
-    bossHp: Math.round(750 * Math.pow(1.48, s - 1)),
+    bossHp: Math.round(780 * Math.pow(1.48, s - 1)),
     bossName: [
       'BRIDGE TITAN',
       'IRON JUGGERNAUT',

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bridge Blitz — Ad-Free Arcade Shooter</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-pill squad-pill">
+          <span class="pill-icon">🛡️</span>
+          <span id="hud-squad">1</span>
+        </div>
+        <div class="hud-center">
+          <div id="hud-stage-label" class="stage-label">STAGE 1</div>
+          <div class="progress-track">
+            <div id="hud-progress-bar" class="progress-fill"></div>
+          </div>
+        </div>
+        <div class="hud-right">
+          <div class="hud-pill coin-pill">
+            <span class="pill-icon">🪙</span>
+            <span id="hud-coins">0</span>
+          </div>
+          <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+          <button id="btn-pause" class="icon-btn" title="Pause">⏸</button>
+        </div>
+      </div>
+
+      <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+        <div id="boss-name" class="boss-name">BRIDGE TITAN</div>
+        <div class="boss-track">
+          <div id="boss-hp-fill" class="boss-fill"></div>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div id="hud-weapon" class="weapon-badge">RIFLE</div>
+        <div id="hud-mech-badge" class="mech-badge hidden">🤖 MECH ACTIVE</div>
+        <div id="hud-score" class="score-badge">SCORE 0</div>
+      </div>
+
+      <div id="toast-banner" class="toast-banner hidden"></div>
+    </div>
+
+    <!-- Main Menu Overlay -->
+    <div id="menu-overlay" class="overlay">
+      <div class="panel menu-panel">
+        <div class="badge-adfree">100% AD-FREE · OFFLINE READY</div>
+        <h1 class="game-title">BRIDGE BLITZ</h1>
+        <p class="subtitle">Shoot gates to flip them blue. Smash crates for weapons &amp; mechs. Survive the horde.</p>
+
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="stat-label">COINS</div>
+            <div id="menu-coins" class="stat-value">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">STAGE</div>
+            <div id="menu-stage" class="stat-value">1</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">ENDLESS BEST</div>
+            <div id="menu-best" class="stat-value">0</div>
+          </div>
+        </div>
+
+        <div class="btn-stack">
+          <button id="btn-play-stage" class="btn btn-primary">▶ PLAY STAGE 1</button>
+          <button id="btn-play-endless" class="btn btn-secondary">∞ ENDLESS MODE</button>
+          <button id="btn-open-shop" class="btn btn-gold">⚙ UPGRADE SHOP</button>
+        </div>
+
+        <div class="controls-hint">
+          Drag mouse / touch left &amp; right · or use <b>A / D</b> / <b>← →</b>
+        </div>
+      </div>
+    </div>
+
+    <!-- Upgrade Shop Overlay -->
+    <div id="shop-overlay" class="overlay hidden">
+      <div class="panel shop-panel">
+        <div class="panel-header">
+          <h2>UPGRADE SHOP</h2>
+          <div class="hud-pill coin-pill">
+            <span>🪙</span>
+            <span id="shop-coins">0</span>
+          </div>
+        </div>
+        <p class="shop-note">Permanent upgrades bought strictly with in-game coins.</p>
+        <div id="shop-list" class="shop-list"></div>
+        <div class="shop-footer">
+          <button id="btn-reset-save" class="btn btn-danger-ghost">Reset Progress</button>
+          <button id="btn-close-shop" class="btn btn-primary">BACK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="panel small-panel">
+        <h2>PAUSED</h2>
+        <div class="btn-stack">
+          <button id="btn-resume" class="btn btn-primary">▶ RESUME</button>
+          <button id="btn-restart" class="btn btn-secondary">↻ RESTART</button>
+          <button id="btn-quit" class="btn btn-danger-ghost">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result Overlay (Victory / Game Over) -->
+    <div id="result-overlay" class="overlay hidden">
+      <div class="panel small-panel">
+        <div id="result-badge" class="result-badge">STAGE CLEAR!</div>
+        <h2 id="result-title">VICTORY</h2>
+        <div class="result-stats">
+          <div class="result-line"><span>Zombies Eliminated</span><b id="res-kills">0</b></div>
+          <div class="result-line"><span>Score</span><b id="res-score">0</b></div>
+          <div class="result-line"><span>Coins Earned</span><b id="res-coins" class="gold-text">+0</b></div>
+        </div>
+        <div class="btn-stack">
+          <button id="btn-next-action" class="btn btn-primary">▶ NEXT STAGE</button>
+          <button id="btn-result-shop" class="btn btn-gold">⚙ UPGRADE SHOP</button>
+          <button id="btn-result-menu" class="btn btn-secondary">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

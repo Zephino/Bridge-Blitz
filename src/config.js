@@ -1,0 +1,162 @@
+export const BRIDGE = {
+  WIDTH: 11.2,
+  HALF_WIDTH: 5.6,
+  PLAYABLE_HALF_X: 4.6,
+  PLAYER_Z: 14,
+  SPAWN_Z: -95,
+  DESPAWN_Z: 24,
+  LENGTH: 150,
+};
+
+export const WEAPONS = {
+  rifle: {
+    id: 'rifle',
+    name: 'ASSAULT RIFLE',
+    color: 0xffc857,
+    fireRate: 5.5,
+    damage: 14,
+    pellets: 1,
+    spread: 0.03,
+    bulletSpeed: 74,
+    bulletSize: 0.14,
+    pierce: 1,
+    splash: 0,
+    tier: 1,
+  },
+  smg: {
+    id: 'smg',
+    name: 'DUAL SMG',
+    color: 0x38f27c,
+    fireRate: 10.5,
+    damage: 10,
+    pellets: 1,
+    spread: 0.085,
+    bulletSpeed: 78,
+    bulletSize: 0.12,
+    pierce: 1,
+    splash: 0,
+    tier: 2,
+  },
+  shotgun: {
+    id: 'shotgun',
+    name: 'COMBAT SHOTGUN',
+    color: 0xff8c42,
+    fireRate: 2.8,
+    damage: 13,
+    pellets: 5,
+    spread: 0.22,
+    bulletSpeed: 68,
+    bulletSize: 0.13,
+    pierce: 1,
+    splash: 0,
+    tier: 2,
+  },
+  sniper: {
+    id: 'sniper',
+    name: 'RAIL SNIPER',
+    color: 0x45d9ff,
+    fireRate: 2.3,
+    damage: 48,
+    pellets: 1,
+    spread: 0.008,
+    bulletSpeed: 115,
+    bulletSize: 0.18,
+    pierce: 4,
+    splash: 0,
+    tier: 3,
+  },
+  plasma: {
+    id: 'plasma',
+    name: 'PLASMA LAUNCHER',
+    color: 0xff4dff,
+    fireRate: 2.4,
+    damage: 42,
+    pellets: 1,
+    spread: 0.03,
+    bulletSpeed: 62,
+    bulletSize: 0.30,
+    pierce: 1,
+    splash: 3.1,
+    tier: 4,
+  },
+  minigun: {
+    id: 'minigun',
+    name: 'VULCAN MINIGUN',
+    color: 0xffe44d,
+    fireRate: 15.0,
+    damage: 14,
+    pellets: 1,
+    spread: 0.075,
+    bulletSpeed: 88,
+    bulletSize: 0.13,
+    pierce: 1,
+    splash: 0,
+    tier: 5,
+  },
+};
+
+export const WEAPON_DROP_POOL = ['smg', 'shotgun', 'sniper', 'plasma', 'minigun'];
+
+export const UPGRADES = [
+  {
+    id: 'startSquad',
+    name: 'Starting Squad',
+    desc: 'Begin every run with extra soldiers.',
+    maxLevel: 8,
+    baseCost: 80,
+    costMult: 1.65,
+    effectText: (lvl) => `${1 + lvl} soldier${lvl > 0 ? 's' : ''}`,
+  },
+  {
+    id: 'damage',
+    name: 'Hollow-Point Rounds',
+    desc: '+18% bullet & mech damage per level.',
+    maxLevel: 12,
+    baseCost: 60,
+    costMult: 1.5,
+    effectText: (lvl) => `+${lvl * 18}% DMG`,
+  },
+  {
+    id: 'fireRate',
+    name: 'Rapid Trigger',
+    desc: '+10% fire rate across all weapons.',
+    maxLevel: 10,
+    baseCost: 75,
+    costMult: 1.55,
+    effectText: (lvl) => `+${lvl * 10}% ROF`,
+  },
+  {
+    id: 'coinBonus',
+    name: 'Bounty Multiplier',
+    desc: '+25% coins earned from kills & stages.',
+    maxLevel: 8,
+    baseCost: 100,
+    costMult: 1.65,
+    effectText: (lvl) => `+${lvl * 25}% Coins`,
+  },
+];
+
+export function getUpgradeCost(upgrade, level) {
+  return Math.round(upgrade.baseCost * Math.pow(upgrade.costMult, level));
+}
+
+export function getStageConfig(stageNum) {
+  const s = Math.max(1, stageNum);
+  return {
+    stage: s,
+    durationSec: 52 + Math.min(s * 6, 36),
+    scrollSpeed: 13.5 + Math.min(s * 0.65, 5.5),
+    zombieHpScale: 1 + (s - 1) * 0.42,
+    zombieSpeed: 10.5 + Math.min(s * 0.45, 4.5),
+    crateHpScale: 1 + (s - 1) * 0.45,
+    bossHp: Math.round(750 * Math.pow(1.48, s - 1)),
+    bossName: [
+      'BRIDGE TITAN',
+      'IRON JUGGERNAUT',
+      'PLAGUE COLOSSUS',
+      'DREAD WARDEN',
+      'APEX OVERLORD',
+    ][(s - 1) % 5],
+    stageClearCoins: 100 + s * 45,
+  };
+}

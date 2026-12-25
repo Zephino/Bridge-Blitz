@@ -1,10 +1,10 @@
-export const GAME_VERSION = '00.02.00';
+export const GAME_VERSION = '00.02.01';
 
 export const BRIDGE = {
   WIDTH: 11.2,
   HALF_WIDTH: 5.6,
   PLAYABLE_HALF_X: 4.6,
-  PLAYER_Z: 14,
+  PLAYER_Z: 6.5,
   SPAWN_Z: -95,
   DESPAWN_Z: 24,
   LENGTH: 150,

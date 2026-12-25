@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 00.02.01
+Date: 2026-12-24
+
+### Changes
+- Moved player squad & Mech forward (`PLAYER_Z: 14 → 6.5`) and tuned camera framing so your full squad and Mech are clearly visible in the lower third of the screen above the HUD.
+
 ## Version 00.02.00
 Date: 2026-12-24
 

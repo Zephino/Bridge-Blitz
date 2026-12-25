@@ -97,9 +97,9 @@ export class BridgeBlitzGame {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.camera = new THREE.PerspectiveCamera(w / h < 0.62 ? 56 : 48, w / h, 0.5, 220);
-    this.baseCamPos = new THREE.Vector3(0, 12.2, 23.6);
+    this.baseCamPos = new THREE.Vector3(0, 12.2, 24.5);
     this.camera.position.copy(this.baseCamPos);
-    this.camera.lookAt(0, 1.4, -10);
+    this.camera.lookAt(0, 1.2, -6);
 
     this.hemiLight = new THREE.HemisphereLight(0xf2f8ff, 0x616c78, 1.15);
     this.scene.add(this.hemiLight);

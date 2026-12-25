@@ -708,8 +708,14 @@ export function createLaneDividerMesh() {
   return group;
 }
 
+const BULLET_MAT_CACHE = new Map();
+
 export function createBulletMesh(colorHex, size) {
-  const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+  let mat = BULLET_MAT_CACHE.get(colorHex);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    BULLET_MAT_CACHE.set(colorHex, mat);
+  }
   const mesh = new THREE.Mesh(GEO.box, mat);
   mesh.scale.set(size, size, size * 4.2);
   return mesh;
@@ -720,4 +726,16 @@ export function createParticleMesh(colorHex, size = 0.24) {
   const mesh = new THREE.Mesh(GEO.box, mat);
   mesh.scale.setScalar(size);
   return mesh;
+}
+
+export function disposeDynamicTextures(root) {
+  root.traverse((child) => {
+    const mats = Array.isArray(child.material) ? child.material : child.material ? [child.material] : [];
+    for (const m of mats) {
+      if (m && m.map && m.map.isCanvasTexture) {
+        m.map.dispose();
+        m.dispose();
+      }
+    }
+  });
 }

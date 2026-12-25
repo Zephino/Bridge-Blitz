@@ -12,6 +12,7 @@ import {
   createWeaponBubbleMesh,
   createBulletMesh,
   createParticleMesh,
+  disposeDynamicTextures,
 } from './models.js';
 
 const MAX_VISUAL_SOLDIERS = 36;
@@ -152,6 +153,12 @@ export class BridgeBlitzGame {
   }
 
   clearWorld() {
+    for (const list of [this.entities.gates, this.entities.crates, this.entities.barrels, this.entities.bubbles]) {
+      for (const item of list) disposeDynamicTextures(item.mesh);
+    }
+    for (const p of this.entities.particles) {
+      p.mesh.material?.dispose();
+    }
     while (this.worldGroup.children.length > 0) {
       this.worldGroup.remove(this.worldGroup.children[0]);
     }
@@ -560,6 +567,7 @@ export class BridgeBlitzGame {
     const b = this.entities.barrels[index];
     if (!b) return;
     const pos = b.mesh.position;
+    disposeDynamicTextures(b.mesh);
     this.worldGroup.remove(b.mesh);
     this.entities.barrels.splice(index, 1);
 
@@ -698,8 +706,9 @@ export class BridgeBlitzGame {
       // 1. Check Zombies
       if (!consumed) {
         for (let zi = this.entities.zombies.length - 1; zi >= 0; zi--) {
+          if (zi >= this.entities.zombies.length) zi = this.entities.zombies.length - 1;
           const zmb = this.entities.zombies[zi];
-          if (b.hitSet.has(zmb)) continue;
+          if (!zmb || b.hitSet.has(zmb)) continue;
           const dx = bx - zmb.mesh.position.x;
           const dz = bz - zmb.mesh.position.z;
           const r = zmb.radius + 0.35;
@@ -708,12 +717,13 @@ export class BridgeBlitzGame {
             if (b.splash > 0) {
               this.applySplashDamage(bx, bz, b.splash, b.damage);
               this.spawnParticles(bx, 1.0, bz, 0xff88ff, 8, 7);
+              zi = Math.min(zi, this.entities.zombies.length);
             } else {
               this.damageZombie(zi, b.damage);
             }
             sfx.playHit();
             b.pierce -= 1;
-            if (b.pierce <= 0) {
+            if (b.pierce <= 0 || this.state !== 'playing') {
               consumed = true;
               break;
             }
@@ -753,6 +763,7 @@ export class BridgeBlitzGame {
             consumed = true;
             if (cr.hp <= 0) {
               this.spawnParticles(cr.mesh.position.x, 2.0, cr.mesh.position.z, 0xe0b464, 24, 11);
+              disposeDynamicTextures(cr.mesh);
               this.worldGroup.remove(cr.mesh);
               this.entities.crates.splice(ci, 1);
               this.coinsEarned += Math.round(40 * this.modifiers.coinMult);
@@ -779,6 +790,7 @@ export class BridgeBlitzGame {
               const wDef = WEAPONS[bub.weaponId];
               this.weaponId = bub.weaponId;
               this.spawnParticles(bub.mesh.position.x, 1.5, bub.mesh.position.z, wDef.color, 16, 8);
+              disposeDynamicTextures(bub.mesh);
               this.worldGroup.remove(bub.mesh);
               this.entities.bubbles.splice(wi, 1);
               sfx.playPowerup();
@@ -815,6 +827,7 @@ export class BridgeBlitzGame {
         this.worldGroup.remove(b.mesh);
         this.entities.bullets.splice(i, 1);
       }
+      if (this.state !== 'playing') return;
     }
 
     // Update Gates
@@ -840,6 +853,7 @@ export class BridgeBlitzGame {
             this.handleGameOver();
             return;
           }
+          disposeDynamicTextures(g.mesh);
           this.worldGroup.remove(g.mesh);
           this.entities.gates.splice(i, 1);
           continue;
@@ -847,6 +861,7 @@ export class BridgeBlitzGame {
       }
 
       if (g.mesh.position.z > BRIDGE.DESPAWN_Z) {
+        disposeDynamicTextures(g.mesh);
         this.worldGroup.remove(g.mesh);
         this.entities.gates.splice(i, 1);
       }
@@ -866,6 +881,7 @@ export class BridgeBlitzGame {
         this.squadCount -= Math.max(2, Math.ceil(this.squadCount * 0.35));
         this.addShake(0.3, 0.35);
         sfx.playGate(false);
+        disposeDynamicTextures(cr.mesh);
         this.worldGroup.remove(cr.mesh);
         this.entities.crates.splice(i, 1);
         this.syncSoldierMeshes();
@@ -877,6 +893,7 @@ export class BridgeBlitzGame {
       }
 
       if (cr.mesh.position.z > BRIDGE.DESPAWN_Z) {
+        disposeDynamicTextures(cr.mesh);
         this.worldGroup.remove(cr.mesh);
         this.entities.crates.splice(i, 1);
       }
@@ -887,6 +904,7 @@ export class BridgeBlitzGame {
       const bar = this.entities.barrels[i];
       bar.mesh.position.z += scrollSpeed * dt;
       if (bar.mesh.position.z > BRIDGE.DESPAWN_Z) {
+        disposeDynamicTextures(bar.mesh);
         this.worldGroup.remove(bar.mesh);
         this.entities.barrels.splice(i, 1);
       }
@@ -899,6 +917,7 @@ export class BridgeBlitzGame {
       bub.mesh.userData.gunGroup.rotation.y += dt * 2.4;
 
       if (bub.mesh.position.z > BRIDGE.DESPAWN_Z) {
+        disposeDynamicTextures(bub.mesh);
         this.worldGroup.remove(bub.mesh);
         this.entities.bubbles.splice(i, 1);
       }
@@ -965,6 +984,7 @@ export class BridgeBlitzGame {
       p.mesh.position.z += p.vz * dt;
       p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
       if (p.life <= 0) {
+        p.mesh.material?.dispose();
         this.worldGroup.remove(p.mesh);
         this.entities.particles.splice(i, 1);
       }

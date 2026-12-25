@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 00.01.01
+Date: 2026-12-24
+
+### Changes
+- Fixed an Endless Mode crash caused by Mech piercing splash shots iterating past the shrunk zombie array.
+- Cached bullet materials and disposed dynamic gate/crate/barrel/bubble CanvasTextures and particle materials on despawn for long Endless runs.
+
 ## Version 00.01.00
 Date: 2026-12-24
 

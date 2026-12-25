@@ -1,4 +1,4 @@
-export const GAME_VERSION = '00.04.00';
+export const GAME_VERSION = '00.05.00';
 
 export const BRIDGE = {
   WIDTH: 11.2,
@@ -183,9 +183,25 @@ export const WEAPONS = {
     splash: 0,
     tier: 5,
   },
+  flamethrower: {
+    id: 'flamethrower',
+    name: 'INFERNO FLAMER',
+    color: 0xff6b1a,
+    fireRate: 13.5,
+    damage: 13,
+    pellets: 2,
+    spread: 0.24,
+    bulletSpeed: 48,
+    bulletSize: 0.26,
+    pierce: 2,
+    splash: 2.3,
+    burnDps: 18,
+    maxRange: 34,
+    tier: 5,
+  },
 };
 
-export const WEAPON_DROP_POOL = ['smg', 'shotgun', 'sniper', 'plasma', 'minigun'];
+export const WEAPON_DROP_POOL = ['smg', 'shotgun', 'sniper', 'plasma', 'minigun', 'flamethrower'];
 
 export const RUN_PERKS = [
   { id: 'crit', icon: '🎯', name: 'Crit Mastery', desc: '+20% Critical Hit chance (2× damage).' },
@@ -416,6 +432,18 @@ export const UPGRADES = [
     desc: 'Unlock & equip Vulcan Minigun at start.',
     maxLevel: 1,
     baseCost: 900,
+    costMult: 1,
+    effectText: (lvl) => (lvl ? 'Unlocked' : 'Locked'),
+  },
+  {
+    id: 'unlockFlamer',
+    tab: 'armory',
+    type: 'weapon',
+    weaponId: 'flamethrower',
+    name: 'Start Weapon: Inferno Flamer',
+    desc: 'Unlock & equip AoE burning Flamethrower at start.',
+    maxLevel: 1,
+    baseCost: 950,
     costMult: 1,
     effectText: (lvl) => (lvl ? 'Unlocked' : 'Locked'),
   },

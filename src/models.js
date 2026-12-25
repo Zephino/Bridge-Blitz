@@ -855,6 +855,113 @@ export function createWeaponBubbleMesh(weaponId, hp) {
   return group;
 }
 
+export function createTargetGiantMesh(hp, rewardWeaponName) {
+  const group = new THREE.Group();
+
+  // Heavy seated armored body blocking one lane (inspired by the Bullseye Target Giant!)
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe6d3bc, roughness: 0.75 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.8 });
+  const shortsMat = new THREE.MeshStandardMaterial({ color: 0x5c5b3e, roughness: 0.85 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xb83232, roughness: 0.6 });
+
+  // Lower seated torso & legs
+  const hips = new THREE.Mesh(GEO.box, shortsMat);
+  hips.scale.set(4.1, 1.5, 2.6);
+  hips.position.set(0, 0.85, 0);
+  group.add(hips);
+
+  const legL = new THREE.Mesh(GEO.box, shoeMat);
+  legL.scale.set(1.15, 0.9, 1.5);
+  legL.position.set(-1.35, 0.45, 1.35);
+  group.add(legL);
+
+  const legR = new THREE.Mesh(GEO.box, shoeMat);
+  legR.scale.set(1.15, 0.9, 1.5);
+  legR.position.set(1.35, 0.45, 1.35);
+  group.add(legR);
+
+  // Big round belly & chest
+  const belly = new THREE.Mesh(GEO.sphere, bodyMat);
+  belly.scale.set(3.8, 3.0, 2.8);
+  belly.position.set(0, 2.35, 0.2);
+  group.add(belly);
+
+  const chest = new THREE.Mesh(GEO.box, shirtMat);
+  chest.scale.set(4.1, 1.8, 2.4);
+  chest.position.set(0, 3.85, -0.1);
+  group.add(chest);
+
+  // Head
+  const head = new THREE.Mesh(GEO.sphere, bodyMat);
+  head.scale.set(1.45, 1.55, 1.45);
+  head.position.set(0, 5.45, 0);
+  group.add(head);
+
+  // Front Canvas plaque showing crisp Red/White Bullseye + Reward Weapon + Big Outlined HP!
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const frontPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.1, 4.3),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+  );
+  frontPlane.position.set(0, 2.55, 1.65);
+  group.add(frontPlane);
+
+  function updateHp(curHp) {
+    ctx.clearRect(0, 0, 512, 512);
+
+    // Weapon reward banner at top
+    ctx.fillStyle = 'rgba(14, 22, 36, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(56, 18, 400, 58, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd35c';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.font = '900 30px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe37a';
+    ctx.fillText(`★ ${rewardWeaponName} MK-3`, 256, 48);
+
+    // Red & white Bullseye target in center
+    const cx = 256;
+    const cy = 235;
+    const rings = [
+      { r: 128, c: '#d92121' },
+      { r: 94, c: '#ffffff' },
+      { r: 60, c: '#d92121' },
+      { r: 28, c: '#ffffff' },
+    ];
+    for (const rg of rings) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, rg.r, 0, Math.PI * 2);
+      ctx.fillStyle = rg.c;
+      ctx.fill();
+    }
+
+    // Giant bold outlined HP counter at bottom (1847-style!)
+    ctx.font = '900 124px Impact, "Arial Black", sans-serif';
+    ctx.lineWidth = 18;
+    ctx.strokeStyle = '#140c0c';
+    ctx.strokeText(String(Math.max(0, Math.ceil(curHp))), 256, 432);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(Math.max(0, Math.ceil(curHp))), 256, 432);
+
+    tex.needsUpdate = true;
+  }
+
+  updateHp(hp);
+  group.userData = { updateHp, width: 4.3, depth: 3.1 };
+  return group;
+}
+
 export function createRailCardMesh(isJackpot, rewardLabel, hp) {
   const group = new THREE.Group();
 
@@ -966,7 +1073,7 @@ export function createBulletMesh(colorHex, size) {
     BULLET_MAT_CACHE.set(colorHex, mat);
   }
   const mesh = new THREE.Mesh(GEO.box, mat);
-  mesh.scale.set(size, size, size * 4.2);
+  mesh.scale.set(size, size, size * 6.8);
   return mesh;
 }
 

@@ -69,6 +69,7 @@ const ui = {
   hudStageLabel: $('hud-stage-label'),
   hudProgressBar: $('hud-progress-bar'),
   hudWeapon: $('hud-weapon'),
+  btnFormation: $('btn-formation'),
   hudMechBadge: $('hud-mech-badge'),
   hudScore: $('hud-score'),
   bossBarWrap: $('boss-bar-wrap'),
@@ -370,6 +371,7 @@ const game = new BridgeBlitzGame($('game-canvas'), {
     ui.hudCoins.textContent = String(data.coins);
     ui.hudScore.textContent = `SCORE ${data.score.toLocaleString()}`;
     ui.hudWeapon.textContent = data.weaponName;
+    ui.btnFormation.textContent = data.formation === 'line' ? '↔ LINE' : '▲ SPEAR';
     ui.hudStageLabel.textContent = data.stageLabel;
     ui.hudProgressBar.style.width = `${Math.round(data.progress * 100)}%`;
 
@@ -507,6 +509,7 @@ function startMode(mode, stageNum) {
 ui.btnPlayStage.addEventListener('click', () => startMode('stage', save.highestStage));
 ui.btnPlayEndless.addEventListener('click', () => startMode('endless', 1));
 ui.btnOrbital.addEventListener('click', () => game.triggerOrbitalStrike());
+ui.btnFormation.addEventListener('click', () => game.toggleFormation());
 
 ui.btnOpenShop.addEventListener('click', () => {
   hideAllOverlays();

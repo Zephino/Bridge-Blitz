@@ -51,6 +51,14 @@ class SoundFX {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
       osc.start(now);
       osc.stop(now + 0.15);
+    } else if (weaponId === 'flamethrower') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160 + Math.random() * 55, now);
+      osc.frequency.exponentialRampToValueAtTime(65, now + 0.08);
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      osc.start(now);
+      osc.stop(now + 0.085);
     } else if (weaponId === 'shotgun') {
       osc.type = 'square';
       osc.frequency.setValueAtTime(190, now);

@@ -1,5 +1,14 @@
 # Changelog
 
+## Version 00.05.00
+Date: 2026-12-25
+
+### Changes
+- **Giant Bullseye Target Blocker:** Added a massive seated lane-blocking Target Giant with a red-and-white belly bullseye (center hits deal `2×` Bullseye Crit damage!), live bold HP counter, and an instant **MK-3 Super Weapon** drop (Vulcan Minigun MK-3 or Inferno Flamer MK-3) + coin bounty on defeat.
+- **New Weapon — 🔥 Inferno Flamer:** Added a roaring short-to-mid-range Flamethrower that fires glowing AoE fireballs, ignites hordes with white-hot/orange burning Damage-over-Time, and can be unlocked as a starting weapon in the Armory (55 total coin items).
+- **Squad Formation Toggle (`↔ LINE` / `▲ SPEAR`):** Tap the HUD button or press `F` / `Shift` to switch between a wide horizontal firing line (sweeping hordes) and a tight focused spear (melting single-lane Target Giants & Crates).
+- **Longer Arcade Bullet Tracers:** Elongated bullet streaks for sharper, punchier gunfire readability.
+
 ## Version 00.04.00
 Date: 2026-12-24
 

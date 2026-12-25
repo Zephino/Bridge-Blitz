@@ -21,6 +21,7 @@
             <span class="pill-icon">🛡️</span>
             <span id="hud-squad">1</span>
           </div>
+          <div id="hud-shield" class="shield-pill hidden">🔷 0</div>
           <div id="hud-combo" class="combo-pill hidden">×2 COMBO</div>
         </div>
         <div class="hud-center">
@@ -115,13 +116,15 @@
     <div id="shop-overlay" class="overlay hidden">
       <div class="panel shop-panel">
         <div class="panel-header">
-          <h2>UPGRADE SHOP</h2>
+          <h2>ARMORY &amp; SHOP</h2>
           <div class="hud-pill coin-pill">
             <span>🪙</span>
             <span id="shop-coins">0</span>
           </div>
         </div>
-        <p class="shop-note">Permanent upgrades bought strictly with in-game coins.</p>
+        <div id="shop-tabs" class="shop-tabs"></div>
+        <div id="shop-boosters" class="booster-bar hidden"></div>
+        <div id="shop-crate-result" class="crate-result hidden"></div>
         <div id="shop-list" class="shop-list"></div>
         <div class="shop-footer">
           <button id="btn-reset-save" class="btn btn-danger-ghost">Reset Progress</button>

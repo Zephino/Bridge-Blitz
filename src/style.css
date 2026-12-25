@@ -120,6 +120,16 @@ body {
   justify-content: center;
 }
 
+.shield-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(16, 68, 112, 0.85);
+  border: 1px solid rgba(110, 230, 255, 0.55);
+  color: #7ef2ff;
+  font-weight: 900;
+  font-size: 13px;
+}
+
 .combo-pill {
   padding: 6px 11px;
   border-radius: 999px;
@@ -544,10 +554,75 @@ body {
 /* Shop & Leaderboard */
 .shop-panel {
   text-align: left;
-  width: min(460px, 100%);
-  max-height: 90vh;
+  width: min(540px, 100%);
+  max-height: 92vh;
   display: flex;
   flex-direction: column;
+}
+
+.shop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.shop-tab {
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.shop-tab.active {
+  background: linear-gradient(90deg, #2596ff, #42c9ff);
+  border-color: transparent;
+  color: #061826;
+}
+
+.booster-bar {
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(109, 245, 178, 0.35);
+  color: #96ffc9;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.crate-result {
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(245, 183, 43, 0.16);
+  border: 1px solid rgba(255, 211, 92, 0.45);
+  color: #ffe388;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.btn-equip {
+  flex-shrink: 0;
+  min-width: 96px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(126, 227, 255, 0.45);
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  background: rgba(37, 150, 255, 0.22);
+  color: #8ce8ff;
+}
+
+.btn-equip.equipped {
+  background: #22c55e;
+  border-color: transparent;
+  color: #041d0f;
 }
 
 .panel-header {

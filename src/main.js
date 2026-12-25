@@ -1,9 +1,20 @@
-import { GAME_VERSION, UPGRADES, getUpgradeCost } from './config.js';
+import {
+  GAME_VERSION,
+  SHOP_TABS,
+  SUPPLY_CRATE_COST,
+  MEGA_VAULT_COST,
+  UPGRADES,
+  getUpgradeCost,
+} from './config.js';
 import {
   loadSave,
   persistSave,
   resetSave,
   buyUpgrade,
+  equipItem,
+  openSupplyCrate,
+  openMegaVault,
+  consumeRunBoosters,
   recordEndlessRun,
   getPlayerModifiers,
 } from './save.js';
@@ -17,6 +28,7 @@ sfx.setMuted(save.muted);
 
 let lastRunMode = 'stage';
 let lastRunStage = save.highestStage;
+let activeShopTab = 'combat';
 let toastTimeout = null;
 let activePopups = 0;
 
@@ -24,6 +36,7 @@ const ui = {
   popupLayer: $('popup-layer'),
   hud: $('hud'),
   hudSquad: $('hud-squad'),
+  hudShield: $('hud-shield'),
   hudCombo: $('hud-combo'),
   hudCoins: $('hud-coins'),
   hudStageLabel: $('hud-stage-label'),
@@ -56,6 +69,9 @@ const ui = {
 
   shopOverlay: $('shop-overlay'),
   shopCoins: $('shop-coins'),
+  shopTabs: $('shop-tabs'),
+  shopBoosters: $('shop-boosters'),
+  shopCrateResult: $('shop-crate-result'),
   shopList: $('shop-list'),
   btnCloseShop: $('btn-close-shop'),
   btnResetSave: $('btn-reset-save'),
@@ -127,39 +143,132 @@ function refreshMenu() {
   updateMuteButton();
 }
 
+function isItemEquipped(up) {
+  if (up.type === 'weapon') return save.equippedWeapon === up.weaponId;
+  if (up.type === 'skin') return save.equippedSkin === up.skinId;
+  if (up.type === 'mechSkin') return save.equippedMechSkin === up.mechSkinId;
+  return false;
+}
+
 function renderShop() {
   ui.shopCoins.textContent = save.coins.toLocaleString();
+
+  // Render tabs
+  ui.shopTabs.innerHTML = '';
+  for (const tab of SHOP_TABS) {
+    const tbtn = document.createElement('button');
+    tbtn.type = 'button';
+    tbtn.className = `shop-tab${tab.id === activeShopTab ? ' active' : ''}`;
+    tbtn.textContent = tab.label;
+    tbtn.addEventListener('click', () => {
+      activeShopTab = tab.id;
+      renderShop();
+    });
+    ui.shopTabs.appendChild(tbtn);
+  }
+
+  // Render active next-run boosters bar
+  const b = save.boosters || {};
+  const activeTags = [];
+  if (b.extraSquad > 0) activeTags.push(`+${b.extraSquad} Soldiers`);
+  if (b.doubleCoins) activeTags.push('2× Coins');
+  if (b.instantMech) activeTags.push('Instant Mech');
+  if (activeTags.length) {
+    ui.shopBoosters.classList.remove('hidden');
+    ui.shopBoosters.textContent = `Queued for next run: ${activeTags.join(' · ')}`;
+  } else {
+    ui.shopBoosters.classList.add('hidden');
+  }
+
   ui.shopList.innerHTML = '';
 
-  for (const up of UPGRADES) {
+  // Repeatable Supply Crate & Mega Vault on Skins & Crate tab
+  if (activeShopTab === 'skins') {
+    const crates = [
+      {
+        title: '🎁 Lucky Supply Crate',
+        desc: 'Crack open for +5 Next-Run Soldiers, 2× Coins, Instant Mech, or up to 550 🪙 Jackpot!',
+        cost: SUPPLY_CRATE_COST,
+        action: () => openSupplyCrate(save),
+      },
+      {
+        title: '👑 Mega Supply Vault',
+        desc: 'High-roller vault! Triple Booster Bundle (+8 Soldiers + 2× Coins + Mech) OR 650–1,200 🪙 Jackpot!',
+        cost: MEGA_VAULT_COST,
+        action: () => openMegaVault(save),
+      },
+    ];
+
+    for (const c of crates) {
+      const row = document.createElement('div');
+      row.className = 'shop-item';
+      const info = document.createElement('div');
+      info.className = 'shop-item-info';
+      info.innerHTML = `<h3>${c.title}</h3><p>${c.desc}</p><div class="shop-meta">Repeatable anytime</div>`;
+      const btn = document.createElement('button');
+      btn.className = 'btn-buy';
+      btn.disabled = save.coins < c.cost;
+      btn.textContent = `🪙 ${c.cost}`;
+      btn.addEventListener('click', () => {
+        sfx.unlock();
+        const msg = c.action();
+        if (msg) {
+          sfx.playPowerup();
+          ui.shopCrateResult.textContent = msg;
+          ui.shopCrateResult.classList.remove('hidden');
+          renderShop();
+          refreshMenu();
+        }
+      });
+      row.append(info, btn);
+      ui.shopList.appendChild(row);
+    }
+  }
+
+  const filtered = UPGRADES.filter((u) => u.tab === activeShopTab);
+  for (const up of filtered) {
     const lvl = save.upgrades[up.id] || 0;
     const isMax = lvl >= up.maxLevel;
     const cost = getUpgradeCost(up, lvl);
     const canAfford = !isMax && save.coins >= cost;
+    const isEquippable = up.type === 'weapon' || up.type === 'skin' || up.type === 'mechSkin';
 
     const row = document.createElement('div');
     row.className = 'shop-item';
 
     const info = document.createElement('div');
     info.className = 'shop-item-info';
+    const lvlBadge = up.maxLevel > 1 ? ` <span style="opacity:0.65;font-size:12px;">Lv.${lvl}/${up.maxLevel}</span>` : '';
     info.innerHTML = `
-      <h3>${up.name} <span style="opacity:0.65;font-size:12px;">Lv.${lvl}/${up.maxLevel}</span></h3>
+      <h3>${up.name}${lvlBadge}</h3>
       <p>${up.desc}</p>
-      <div class="shop-meta">Current: ${up.effectText(lvl)}</div>
+      <div class="shop-meta">Status: ${up.effectText(lvl)}</div>
     `;
 
     const btn = document.createElement('button');
-    btn.className = 'btn-buy';
-    btn.disabled = !canAfford;
-    btn.textContent = isMax ? 'MAXED' : `🪙 ${cost}`;
-    btn.addEventListener('click', () => {
-      sfx.unlock();
-      if (buyUpgrade(save, up.id)) {
-        sfx.playPowerup();
+    if (isEquippable && isMax) {
+      const eq = isItemEquipped(up);
+      btn.className = `btn-equip${eq ? ' equipped' : ''}`;
+      btn.textContent = eq ? '✓ EQUIPPED' : 'EQUIP';
+      btn.addEventListener('click', () => {
+        sfx.unlock();
+        equipItem(save, up);
+        sfx.playGate(true);
         renderShop();
-        refreshMenu();
-      }
-    });
+      });
+    } else {
+      btn.className = 'btn-buy';
+      btn.disabled = !canAfford;
+      btn.textContent = isMax ? 'MAXED' : `🪙 ${cost}`;
+      btn.addEventListener('click', () => {
+        sfx.unlock();
+        if (buyUpgrade(save, up.id)) {
+          sfx.playPowerup();
+          renderShop();
+          refreshMenu();
+        }
+      });
+    }
 
     row.appendChild(info);
     row.appendChild(btn);
@@ -222,6 +331,12 @@ const game = new BridgeBlitzGame($('game-canvas'), {
 
   onHudUpdate(data) {
     ui.hudSquad.textContent = String(data.squad);
+    if (data.shieldCharges > 0) {
+      ui.hudShield.classList.remove('hidden');
+      ui.hudShield.textContent = `🔷 ${data.shieldCharges}`;
+    } else {
+      ui.hudShield.classList.add('hidden');
+    }
     ui.hudCoins.textContent = String(data.coins);
     ui.hudScore.textContent = `SCORE ${data.score.toLocaleString()}`;
     ui.hudWeapon.textContent = data.weaponName;
@@ -347,8 +462,10 @@ function startMode(mode, stageNum) {
   lastRunMode = mode;
   lastRunStage = stageNum;
   hideAllOverlays();
+  ui.shopCrateResult.classList.add('hidden');
   ui.hud.classList.remove('hidden');
-  game.startRun(mode, stageNum, getPlayerModifiers(save));
+  const activeBoosters = consumeRunBoosters(save);
+  game.startRun(mode, stageNum, getPlayerModifiers(save, activeBoosters));
 }
 
 // Event Listeners

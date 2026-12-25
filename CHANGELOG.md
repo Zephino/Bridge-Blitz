@@ -1,5 +1,16 @@
 # Changelog
 
+## Version 00.03.00
+Date: 2026-12-24
+
+### Changes
+- **50 New Coin-Purchasable Items (54 Total) Across 5 Armory & Shop Tabs:**
+  - **Combat (10 new):** Critical Optics, Devastating Crits, Armor-Piercing Core, High-Explosive Shells, Quick Strafe Boots, Gate Breaker Rounds, High-Velocity Rounds, Precision Stabilizer, Vampiric Recruitment, Combo Payout Surge.
+  - **Armory (12 new):** Unlock & equip starting weapons (Dual SMG, Combat Shotgun, Rail Sniper, Plasma Launcher, Vulcan Minigun), Evolution Mastery, Demolition Rounds, Shield Breaker, Assault Rifle Mastery, Rapid-Fire Mastery, Buckshot Overpack, Heavy Ordnance Mastery.
+  - **Mech & Laser (10 new):** Mech Battery Pack, Mech Heavy Cannons, Drop-In Mech Bay (free Mech at start), Mech Rapid Loader, Mech Splash Warheads, Orbital Super-Capacitor, Orbital Hyper-Beam, Pre-Charged Satellite, Orbital Wide Lens, Orbital Kill-Siphon.
+  - **Tactical (9 new):** Energy Aegis Shield (with live HUD shield counter), Field Medic Corps, Combo Keeper, Rapid Supply Drops, Titan Slayer Rounds, Gate Recruitment Bonus, Second Wind Protocol, Demolition Scavenger, Boss Bounty Contract.
+  - **Skins & Crates (9 new):** 5 equippable 3D Squad Skins (*Spec-Ops Shadow*, *Arctic Ops*, *Neon Cyber*, *Emerald Ops*, *Solar Guard*), 2 equippable 3D Mech Paint Jobs (*Crimson Titan*, *Cyber Cobalt*), plus repeatable **Lucky Supply Crate (150 🪙)** and **Mega Supply Vault (500 🪙)** for next-run boosters & coin jackpots.
+
 ## Version 00.02.01
 Date: 2026-12-24
 

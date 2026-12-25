@@ -220,18 +220,24 @@ export class BridgeBlitzGame {
     this.targetX = 0;
     this.squadCount = this.modifiers.startSquad || 1;
     this.peakSquad = this.squadCount;
-    this.weaponId = 'rifle';
+    this.weaponId = this.modifiers.startWeapon || 'rifle';
     this.weaponTier = 1; // MK-I..MK-III (#16)
     this.fireCooldown = 0;
     this.mechTimer = 0;
     this.mechFireCooldown = 0;
 
+    // Aegis Shield, Field Medic & Second Wind
+    this.shieldCharges = this.modifiers.shieldHits || 0;
+    this.medicTimer = this.modifiers.medicInterval || 0;
+    this.secondWindAvailable = Boolean(this.modifiers.secondWind);
+    this.vampKillCounter = 0;
+
     // Run-scoped roguelike buffs (#34, #72)
     this.runBuffs = {
       dmgMult: 1,
       rofMult: 1,
-      critChance: 0.08,
-      extraPierce: 0,
+      critChance: this.modifiers.critChance ?? 0.08,
+      extraPierce: this.modifiers.basePierce || 0,
       explosiveKills: false,
       orbitalCdMult: 1,
     };
@@ -241,7 +247,7 @@ export class BridgeBlitzGame {
     this.comboTimer = 0;
 
     // Orbital Laser Strike (#17)
-    this.orbitalCharge = 0.5; // Starts half-charged for fun
+    this.orbitalCharge = this.modifiers.orbitalStartCharge ?? 0.5;
     this.orbitalActiveTimer = 0;
     this.orbitalSweepX = 0;
 
@@ -256,7 +262,7 @@ export class BridgeBlitzGame {
     this.waveTimer = 0.8;
     this.gateTimer = 2.6;
     this.featureTimer = 5.0;
-    this.perkTimer = 28;
+    this.perkTimer = this.modifiers.perkIntervalSec || 28;
     this.bossSpawned = false;
     this.bossEntity = null;
     this.bossSlamTimer = 4.0;
@@ -267,6 +273,9 @@ export class BridgeBlitzGame {
     this.env.setBiome(this.currentBiome);
 
     this.syncSoldierMeshes();
+    if (this.modifiers.startMech && this.state === 'playing') {
+      this.deployMech(this.modifiers.mechDuration || 22);
+    }
   }
 
   startRun(mode, stageNum, modifiers) {
@@ -275,8 +284,8 @@ export class BridgeBlitzGame {
     this.stageNum = stageNum;
     this.modifiers = modifiers;
     this.stageConfig = getStageConfig(stageNum);
-    this.resetRunState();
     this.state = 'playing';
+    this.resetRunState();
     this.pushHud();
     this.callbacks.onToast?.(
       mode === 'endless'
@@ -316,13 +325,13 @@ export class BridgeBlitzGame {
       for (const s of this.entities.soldiers) this.worldGroup.remove(s.mesh);
       this.entities.soldiers = [];
       for (let i = 0; i < elites; i++) {
-        const mesh = createSoldierMesh(true);
+        const mesh = createSoldierMesh(true, this.modifiers.skinId || 'default');
         mesh.position.set(this.playerX, 0, BRIDGE.PLAYER_Z);
         this.worldGroup.add(mesh);
         this.entities.soldiers.push({ mesh, isElite: true, offsetX: 0, offsetZ: 0 });
       }
       for (let i = 0; i < regulars; i++) {
-        const mesh = createSoldierMesh(false);
+        const mesh = createSoldierMesh(false, this.modifiers.skinId || 'default');
         mesh.position.set(this.playerX, 0, BRIDGE.PLAYER_Z);
         this.worldGroup.add(mesh);
         this.entities.soldiers.push({ mesh, isElite: false, offsetX: 0, offsetZ: 0 });
@@ -343,16 +352,49 @@ export class BridgeBlitzGame {
     }
   }
 
-  deployMech(duration = 22) {
-    this.mechTimer = Math.max(this.mechTimer, 0) + duration;
+  deployMech(duration = null) {
+    const dur = duration ?? (this.modifiers.mechDuration || 22);
+    this.mechTimer = Math.max(this.mechTimer, 0) + dur;
     if (!this.mechMesh) {
-      this.mechMesh = createMechMesh();
+      this.mechMesh = createMechMesh(this.modifiers.mechSkinId || 'default');
       this.mechMesh.position.set(this.playerX, 0, BRIDGE.PLAYER_Z + 1.3);
       this.worldGroup.add(this.mechMesh);
     }
     sfx.playPowerup();
     this.addShake(0.3, 0.35);
     this.callbacks.onToast?.('🤖 MECH DEPLOYED!');
+  }
+
+  // Centralized squad damage handler with Energy Aegis Shield & Second Wind Protocol
+  applySquadLoss(lossAmount, popupText = null) {
+    if (this.shieldCharges > 0) {
+      this.shieldCharges -= 1;
+      sfx.playGate(true);
+      this.spawnParticles(this.playerX, 1.4, BRIDGE.PLAYER_Z, 0x45e8ff, 14, 8);
+      this.emitPopup(this.playerX, 2.3, BRIDGE.PLAYER_Z, `🛡 BLOCKED! (${this.shieldCharges})`, 'pos');
+      return false;
+    }
+    this.squadCount -= lossAmount;
+    if (popupText) {
+      this.emitPopup(this.playerX, 2.2, BRIDGE.PLAYER_Z, popupText, 'neg');
+    }
+    if (this.squadCount <= 0 && this.secondWindAvailable) {
+      this.secondWindAvailable = false;
+      this.squadCount = 5;
+      sfx.playOrbitalStrike();
+      this.addShake(0.45, 0.45);
+      this.spawnParticles(this.playerX, 1.5, BRIDGE.PLAYER_Z, 0xffe047, 24, 11);
+      this.applySplashDamage(this.playerX, BRIDGE.PLAYER_Z - 4, 9.5, 450 * this.getDifficultyScale(), true);
+      this.callbacks.onToast?.('⚡ SECOND WIND ACTIVATED! +5 SQUAD');
+      this.syncSoldierMeshes();
+      return false;
+    }
+    this.syncSoldierMeshes();
+    if (this.squadCount <= 0) {
+      this.handleGameOver();
+      return true;
+    }
+    return false;
   }
 
   // Active Ability: Orbital Laser Strike (#17)
@@ -562,7 +604,7 @@ export class BridgeBlitzGame {
         x: 0,
         width: mesh.userData.width,
         shotAccum: 0,
-        hitsPerStep: sp.op === 'add' ? 3 : 999,
+        hitsPerStep: sp.op === 'add' ? (this.modifiers.gateHitsPerTick || 3) : 999,
         sliding: true,
         slidePhase: Math.random() * Math.PI * 2,
         slideSpeed: 1.65,
@@ -584,7 +626,7 @@ export class BridgeBlitzGame {
         x: sp.x,
         width: mesh.userData.width,
         shotAccum: 0,
-        hitsPerStep: sp.op === 'add' ? 3 : 999,
+        hitsPerStep: sp.op === 'add' ? (this.modifiers.gateHitsPerTick || 3) : 999,
         sliding: false,
         triggered: false,
       });
@@ -648,13 +690,28 @@ export class BridgeBlitzGame {
 
   fireSquadWeapons() {
     const def = WEAPONS[this.weaponId] || WEAPONS.rifle;
-    const evoDmgMult = this.weaponTier === 3 ? 1.75 : this.weaponTier === 2 ? 1.35 : 1;
+    const evoBonus = this.modifiers.evoBonus || 0;
+    const evoDmgMult =
+      this.weaponTier === 3 ? 1.75 + evoBonus * 2 : this.weaponTier === 2 ? 1.35 + evoBonus : 1;
     const evoPierce = this.weaponTier === 3 ? 1 : 0;
 
-    const damagePerBullet = def.damage * this.modifiers.damageMult * this.runBuffs.dmgMult * evoDmgMult;
+    const masteryMult =
+      this.weaponId === 'rifle'
+        ? this.modifiers.masteryRifle || 1
+        : this.weaponId === 'smg' || this.weaponId === 'minigun'
+        ? this.modifiers.masteryRapid || 1
+        : this.weaponId === 'sniper' || this.weaponId === 'plasma'
+        ? this.modifiers.masteryHeavy || 1
+        : 1;
+
+    const damagePerBullet = def.damage * this.modifiers.damageMult * this.runBuffs.dmgMult * evoDmgMult * masteryMult;
     const visualShooters = Math.max(1, this.entities.soldiers.length);
     const maxStreams = Math.min(visualShooters, 10);
     const dmgScale = this.squadCount / maxStreams;
+    const pellets = def.pellets + (this.weaponId === 'shotgun' ? this.modifiers.extraShotgunPellets || 0 : 0);
+    const spread = def.spread * (this.modifiers.spreadMult || 1);
+    const speed = def.bulletSpeed * (this.modifiers.bulletSpeedMult || 1);
+    const splash = def.splash * (this.modifiers.splashRadiusMult || 1);
 
     for (let i = 0; i < maxStreams; i++) {
       const soldier = this.entities.soldiers[Math.floor((i * visualShooters) / maxStreams)];
@@ -665,18 +722,18 @@ export class BridgeBlitzGame {
       soldier.mesh.userData.muzzle.visible = true;
       soldier.mesh.userData.flashTimer = 0.045;
 
-      for (let p = 0; p < def.pellets; p++) {
-        const angle = (Math.random() - 0.5) * def.spread;
+      for (let p = 0; p < pellets; p++) {
+        const angle = (Math.random() - 0.5) * spread;
         const bMesh = createBulletMesh(def.color, def.bulletSize);
         bMesh.position.set(originX, 1.05, originZ);
         this.worldGroup.add(bMesh);
         this.entities.bullets.push({
           mesh: bMesh,
-          vx: Math.sin(angle) * def.bulletSpeed,
-          vz: -Math.cos(angle) * def.bulletSpeed,
+          vx: Math.sin(angle) * speed,
+          vz: -Math.cos(angle) * speed,
           damage: damagePerBullet * dmgScale,
           pierce: def.pierce + evoPierce + this.runBuffs.extraPierce,
-          splash: def.splash,
+          splash,
           hitSet: new Set(),
         });
       }
@@ -686,8 +743,9 @@ export class BridgeBlitzGame {
 
   fireMechCannons() {
     if (!this.mechMesh) return;
-    const dmg = 55 * this.modifiers.damageMult * this.runBuffs.dmgMult;
+    const dmg = 55 * this.modifiers.damageMult * this.runBuffs.dmgMult * (this.modifiers.mechDamageMult || 1);
     const basePos = this.mechMesh.position;
+    const splash = 2.2 * (this.modifiers.splashRadiusMult || 1) * (this.modifiers.mechSplashMult || 1);
 
     for (const side of [-1.18, 1.18]) {
       const bMesh = createBulletMesh(0xff9f1c, 0.28);
@@ -699,7 +757,7 @@ export class BridgeBlitzGame {
         vz: -88,
         damage: dmg,
         pierce: 2,
-        splash: 2.2,
+        splash,
         hitSet: new Set(),
       });
     }
@@ -727,17 +785,20 @@ export class BridgeBlitzGame {
     const zmb = this.entities.zombies[index];
     if (!zmb) return;
 
-    // Riot-Shield Zombie (#42): blocks 75% frontal non-splash bullets
+    // Riot-Shield Zombie (#42) + Shield Breaker penetration
     let amount = rawAmount;
     let blocked = false;
     if (zmb.kind === 'shield' && !isSplash) {
-      amount *= 0.25;
+      amount *= this.modifiers.shieldPenetration ?? 0.25;
       blocked = true;
     }
+    if (zmb.kind === 'boss') {
+      amount *= this.modifiers.bossDamageMult || 1;
+    }
 
-    // Critical hits (#2)
+    // Critical hits (#2 + Devastating Crits)
     const isCrit = !blocked && Math.random() < this.runBuffs.critChance;
-    if (isCrit) amount *= 2;
+    if (isCrit) amount *= this.modifiers.critMult || 2;
 
     zmb.hp -= amount;
     zmb.hitFlash = 0.07;
@@ -767,17 +828,31 @@ export class BridgeBlitzGame {
       this.worldGroup.remove(zmb.mesh);
       this.entities.zombies.splice(index, 1);
 
-      // Combo meter (#6)
+      // Combo meter (#6 + Combo Keeper + Combo Payout Surge)
       this.comboCount += 1;
-      this.comboTimer = 3.2;
+      this.comboTimer = this.modifiers.comboHoldSec || 3.2;
       const comboMult = this.getComboMultiplier();
+      const bossCoinScale = kind === 'boss' ? this.modifiers.bossCoinMult || 1 : 1;
 
       this.kills += 1;
       this.score += zmb.scoreValue * comboMult;
-      this.coinsEarned += Math.max(1, Math.round(zmb.coinValue * this.modifiers.coinMult * (1 + (comboMult - 1) * 0.25)));
+      const comboCoinScale = 1 + (comboMult - 1) * 0.25 * (this.modifiers.comboCoinBoost || 1);
+      this.coinsEarned += Math.max(1, Math.round(zmb.coinValue * this.modifiers.coinMult * comboCoinScale * bossCoinScale));
+
+      // Vampiric Recruitment
+      if (this.modifiers.vampEveryKills > 0) {
+        this.vampKillCounter += 1;
+        if (this.vampKillCounter >= this.modifiers.vampEveryKills) {
+          this.vampKillCounter = 0;
+          this.squadCount = Math.min(250, this.squadCount + 1);
+          this.syncSoldierMeshes();
+          this.emitPopup(this.playerX, 2.3, BRIDGE.PLAYER_Z, '+1 VAMP!', 'pos');
+        }
+      }
 
       // Charge Orbital Laser on kills
-      this.orbitalCharge = Math.min(1, this.orbitalCharge + 0.018 / this.runBuffs.orbitalCdMult);
+      const killCharge = 0.018 * (this.modifiers.orbitalKillMult || 1) * (this.modifiers.orbitalSpeedMult || 1);
+      this.orbitalCharge = Math.min(1, this.orbitalCharge + killCharge / this.runBuffs.orbitalCdMult);
 
       // Exploder Zombie (#44) or Volatile Kills perk (#72) chain detonation!
       if (kind === 'exploder' || this.runBuffs.explosiveKills) {
@@ -828,8 +903,9 @@ export class BridgeBlitzGame {
     this.emitPopup(pos.x, 2.3, pos.z, 'KABOOM!', 'crit');
 
     const blastDmg = 240 * this.getDifficultyScale();
-    this.applySplashDamage(pos.x, pos.z, 6.2, blastDmg, true);
+    this.applySplashDamage(pos.x, pos.z, 6.2 * (this.modifiers.splashRadiusMult || 1), blastDmg, true);
     this.score += 60 * this.getComboMultiplier();
+    this.coinsEarned += Math.round(10 * this.modifiers.coinMult * (this.modifiers.crateCoinMult || 1));
   }
 
   // --- Main Update Loop ---
@@ -842,7 +918,19 @@ export class BridgeBlitzGame {
     this.env.update(dt, scrollSpeed);
 
     // Passive Orbital Laser charge
-    this.orbitalCharge = Math.min(1, this.orbitalCharge + (dt / (18 * this.runBuffs.orbitalCdMult)));
+    const orbSpeed = this.modifiers.orbitalSpeedMult || 1;
+    this.orbitalCharge = Math.min(1, this.orbitalCharge + (dt * orbSpeed) / (18 * this.runBuffs.orbitalCdMult));
+
+    // Field Medic Corps periodic recruitment
+    if (this.modifiers.medicInterval > 0) {
+      this.medicTimer -= dt;
+      if (this.medicTimer <= 0) {
+        this.medicTimer = this.modifiers.medicInterval;
+        this.squadCount = Math.min(250, this.squadCount + 1);
+        this.syncSoldierMeshes();
+        this.emitPopup(this.playerX, 2.3, BRIDGE.PLAYER_Z, '+1 MEDIC', 'pos');
+      }
+    }
 
     // Combo decay
     if (this.comboTimer > 0) {
@@ -864,17 +952,17 @@ export class BridgeBlitzGame {
     // Mid-run Roguelike Perk Draft timer (#72)
     this.perkTimer -= dt;
     if (this.perkTimer <= 0 && !this.bossEntity) {
-      this.perkTimer = 30;
+      this.perkTimer = this.modifiers.perkIntervalSec || 28;
       this.openPerkDraft();
       return;
     }
 
     // Keyboard movement
-    const keySpeed = 12.5;
+    const keySpeed = 12.5 * (this.modifiers.moveSpeedMult || 1);
     if (this.keys.left) this.targetX -= keySpeed * dt;
     if (this.keys.right) this.targetX += keySpeed * dt;
     this.targetX = THREE.MathUtils.clamp(this.targetX, -BRIDGE.PLAYABLE_HALF_X, BRIDGE.PLAYABLE_HALF_X);
-    this.playerX = THREE.MathUtils.lerp(this.playerX, this.targetX, Math.min(1, dt * 16));
+    this.playerX = THREE.MathUtils.lerp(this.playerX, this.targetX, Math.min(1, dt * 16 * (this.modifiers.moveSpeedMult || 1)));
 
     // Animate soldiers
     for (const s of this.entities.soldiers) {
@@ -902,8 +990,9 @@ export class BridgeBlitzGame {
       this.orbitalBeam.position.set(this.orbitalSweepX, 0, -4 - Math.sin(t * Math.PI) * 14);
       this.orbitalBeam.rotation.y += dt * 12;
 
-      const beamDmg = 620 * this.modifiers.damageMult * this.runBuffs.dmgMult * dt;
-      this.applySplashDamage(this.orbitalSweepX, this.orbitalBeam.position.z, 5.5, beamDmg, true);
+      const beamDmg = 620 * this.modifiers.damageMult * this.runBuffs.dmgMult * (this.modifiers.orbitalDamageMult || 1) * dt;
+      const beamRadius = 5.5 * (this.modifiers.orbitalWidthMult || 1);
+      this.applySplashDamage(this.orbitalSweepX, this.orbitalBeam.position.z, beamRadius, beamDmg, true);
       if (Math.random() < 0.45) {
         this.spawnParticles(this.orbitalSweepX, 0.8, this.orbitalBeam.position.z, 0x38e8ff, 3, 8);
       }
@@ -940,7 +1029,7 @@ export class BridgeBlitzGame {
 
       this.mechFireCooldown -= dt;
       if (this.mechFireCooldown <= 0) {
-        this.mechFireCooldown = 0.28;
+        this.mechFireCooldown = 0.28 / (this.modifiers.mechRofMult || 1);
         this.fireMechCannons();
       }
 
@@ -983,13 +1072,7 @@ export class BridgeBlitzGame {
         this.spawnParticles(tel.x, 1.0, BRIDGE.PLAYER_Z - 1, 0xff2640, 18, 10);
         if (Math.abs(this.playerX - tel.x) <= tel.width * 0.55) {
           const loss = Math.max(2, Math.ceil(this.squadCount * 0.28));
-          this.squadCount -= loss;
-          this.emitPopup(this.playerX, 2.2, BRIDGE.PLAYER_Z, `-${loss} SLAM!`, 'neg');
-          this.syncSoldierMeshes();
-          if (this.squadCount <= 0) {
-            this.handleGameOver();
-            return;
-          }
+          if (this.applySquadLoss(loss, `-${loss} SLAM!`)) return;
         }
         tel.mesh.material?.dispose();
         this.worldGroup.remove(tel.mesh);
@@ -1079,7 +1162,7 @@ export class BridgeBlitzGame {
           const dx = bx - bar.mesh.position.x;
           const dz = bz - bar.mesh.position.z;
           if (dx * dx + dz * dz <= bar.radius * bar.radius) {
-            bar.hp -= b.damage;
+            bar.hp -= b.damage * (this.modifiers.objDamageMult || 1);
             bar.mesh.userData.updateHp(bar.hp);
             sfx.playHit();
             consumed = true;
@@ -1097,7 +1180,7 @@ export class BridgeBlitzGame {
             Math.abs(bx - cr.mesh.position.x) <= cr.width * 0.52 &&
             Math.abs(bz - cr.mesh.position.z) <= cr.depth * 0.55
           ) {
-            cr.hp -= b.damage;
+            cr.hp -= b.damage * (this.modifiers.objDamageMult || 1);
             cr.mesh.userData.updateHp(cr.hp);
             cr.mesh.scale.set(1.03, 0.98, 1.03);
             sfx.playHit();
@@ -1107,9 +1190,9 @@ export class BridgeBlitzGame {
               disposeDynamicTextures(cr.mesh);
               this.worldGroup.remove(cr.mesh);
               this.entities.crates.splice(ci, 1);
-              this.coinsEarned += Math.round(40 * this.modifiers.coinMult);
+              this.coinsEarned += Math.round(40 * this.modifiers.coinMult * (this.modifiers.crateCoinMult || 1));
               this.score += 180 * this.getComboMultiplier();
-              this.deployMech(22);
+              this.deployMech();
             }
             break;
           }
@@ -1123,7 +1206,7 @@ export class BridgeBlitzGame {
           const dx = bx - bub.mesh.position.x;
           const dz = bz - bub.mesh.position.z;
           if (dx * dx + dz * dz <= bub.radius * bub.radius) {
-            bub.hp -= b.damage;
+            bub.hp -= b.damage * (this.modifiers.objDamageMult || 1);
             bub.mesh.userData.updateHp(bub.hp);
             sfx.playHit();
             consumed = true;
@@ -1209,7 +1292,8 @@ export class BridgeBlitzGame {
             if (g.op === 'mul') {
               this.squadCount = Math.min(250, Math.round(this.squadCount * g.value));
             } else {
-              this.squadCount = Math.min(250, this.squadCount + g.value);
+              const extra = g.value > 0 ? this.modifiers.gateExtraSquad || 0 : 0;
+              this.squadCount = Math.min(250, this.squadCount + g.value + extra);
             }
             const gained = this.squadCount - prev;
             sfx.playGate(gained >= 0);
@@ -1251,17 +1335,13 @@ export class BridgeBlitzGame {
         Math.abs(cr.mesh.position.z - BRIDGE.PLAYER_Z) < cr.depth * 0.5 + 0.8 &&
         Math.abs(this.playerX - cr.x) < cr.width * 0.48
       ) {
-        this.squadCount -= Math.max(2, Math.ceil(this.squadCount * 0.35));
+        const loss = Math.max(2, Math.ceil(this.squadCount * 0.35));
         this.addShake(0.3, 0.35);
         sfx.playGate(false);
         disposeDynamicTextures(cr.mesh);
         this.worldGroup.remove(cr.mesh);
         this.entities.crates.splice(i, 1);
-        this.syncSoldierMeshes();
-        if (this.squadCount <= 0) {
-          this.handleGameOver();
-          return;
-        }
+        if (this.applySquadLoss(loss)) return;
         continue;
       }
 
@@ -1321,21 +1401,15 @@ export class BridgeBlitzGame {
       const dz = zmb.mesh.position.z - BRIDGE.PLAYER_Z;
       const hitDist = zmb.radius + 0.85 + Math.min(this.squadCount * 0.035, 1.3);
       if (dx * dx + dz * dz <= hitDist * hitDist) {
-        if (zmb.kind === 'boss') {
-          this.squadCount = 0;
-        } else {
-          const loss = zmb.kind === 'brute' ? 3 : zmb.kind === 'shield' ? 2 : 1;
-          this.squadCount -= loss;
+        const isBoss = zmb.kind === 'boss';
+        const loss = isBoss ? Math.max(5, this.squadCount) : zmb.kind === 'brute' ? 3 : zmb.kind === 'shield' ? 2 : 1;
+        if (!isBoss) {
           this.worldGroup.remove(zmb.mesh);
           this.entities.zombies.splice(i, 1);
         }
         this.addShake(0.18, 0.22);
         this.spawnParticles(this.playerX, 1.0, BRIDGE.PLAYER_Z, 0xff3b3b, 10, 7);
-        this.syncSoldierMeshes();
-        if (this.squadCount <= 0) {
-          this.handleGameOver();
-          return;
-        }
+        if (this.applySquadLoss(loss)) return;
         continue;
       }
 
@@ -1418,6 +1492,7 @@ export class BridgeBlitzGame {
     const mkSuffix = this.weaponTier > 1 ? ` MK-${this.weaponTier}` : '';
     this.callbacks.onHudUpdate?.({
       squad: Math.max(0, Math.floor(this.squadCount)),
+      shieldCharges: this.shieldCharges,
       coins: this.coinsEarned,
       score: this.score,
       combo: this.comboCount,

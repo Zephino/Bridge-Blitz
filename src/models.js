@@ -25,8 +25,30 @@ const MAT = {
   muzzleFlash: new THREE.MeshBasicMaterial({ color: 0xffc44d, transparent: true, opacity: 0.95 }),
 
   mechArmor: new THREE.MeshStandardMaterial({ color: 0xd9a85b, roughness: 0.45, metalness: 0.35 }),
+  mechCrimsonArmor: new THREE.MeshStandardMaterial({ color: 0xb81d2c, roughness: 0.35, metalness: 0.45 }),
+  mechCobaltArmor: new THREE.MeshStandardMaterial({ color: 0x1a5cff, roughness: 0.35, metalness: 0.5 }),
   mechDark: new THREE.MeshStandardMaterial({ color: 0x3b332b, roughness: 0.5, metalness: 0.5 }),
   mechVisor: new THREE.MeshBasicMaterial({ color: 0x45e8ff }),
+
+  skinShadowSuit: new THREE.MeshStandardMaterial({ color: 0x1b1e26, roughness: 0.5 }),
+  skinShadowVest: new THREE.MeshStandardMaterial({ color: 0x2c303c, roughness: 0.6 }),
+  skinShadowVisor: new THREE.MeshBasicMaterial({ color: 0xff2e4c }),
+
+  skinArcticSuit: new THREE.MeshStandardMaterial({ color: 0xe6f2fa, roughness: 0.55 }),
+  skinArcticVest: new THREE.MeshStandardMaterial({ color: 0x9ec0d9, roughness: 0.65 }),
+  skinArcticVisor: new THREE.MeshBasicMaterial({ color: 0x38e8ff }),
+
+  skinNeonSuit: new THREE.MeshStandardMaterial({ color: 0x321b5c, roughness: 0.4 }),
+  skinNeonVest: new THREE.MeshStandardMaterial({ color: 0xe038ff, roughness: 0.35 }),
+  skinNeonVisor: new THREE.MeshBasicMaterial({ color: 0x45f2ff }),
+
+  skinEmeraldSuit: new THREE.MeshStandardMaterial({ color: 0x1a6b3c, roughness: 0.5 }),
+  skinEmeraldVest: new THREE.MeshStandardMaterial({ color: 0x2c3b30, roughness: 0.7 }),
+  skinEmeraldVisor: new THREE.MeshBasicMaterial({ color: 0x8ef238 }),
+
+  skinSolarSuit: new THREE.MeshStandardMaterial({ color: 0x1c1a24, roughness: 0.35, metalness: 0.4 }),
+  skinSolarVest: new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.25, metalness: 0.6 }),
+  skinSolarVisor: new THREE.MeshBasicMaterial({ color: 0xffe44d }),
 
   zombieSkinA: new THREE.MeshStandardMaterial({ color: 0x7b9174, roughness: 0.8 }),
   zombieSkinB: new THREE.MeshStandardMaterial({ color: 0x8f8a78, roughness: 0.8 }),
@@ -239,11 +261,44 @@ export function createEnvironment(scene, hemiLight, sunLight) {
   };
 }
 
-export function createSoldierMesh(isElite = false) {
+export function createSoldierMesh(isElite = false, skinId = 'default') {
   const root = new THREE.Group();
-  const suitMat = isElite ? MAT.eliteSuit : MAT.soldierSuit;
-  const vestMat = isElite ? MAT.eliteVest : MAT.soldierVest;
-  const helmetMat = isElite ? MAT.eliteHelmet : MAT.soldierHelmet;
+  let suitMat = MAT.soldierSuit;
+  let vestMat = MAT.soldierVest;
+  let helmetMat = MAT.soldierHelmet;
+  let visorMat = null;
+
+  if (isElite) {
+    suitMat = MAT.eliteSuit;
+    vestMat = MAT.eliteVest;
+    helmetMat = MAT.eliteHelmet;
+    visorMat = MAT.eliteVisor;
+  } else if (skinId === 'shadow') {
+    suitMat = MAT.skinShadowSuit;
+    vestMat = MAT.skinShadowVest;
+    helmetMat = MAT.skinShadowSuit;
+    visorMat = MAT.skinShadowVisor;
+  } else if (skinId === 'arctic') {
+    suitMat = MAT.skinArcticSuit;
+    vestMat = MAT.skinArcticVest;
+    helmetMat = MAT.skinArcticSuit;
+    visorMat = MAT.skinArcticVisor;
+  } else if (skinId === 'neon') {
+    suitMat = MAT.skinNeonSuit;
+    vestMat = MAT.skinNeonVest;
+    helmetMat = MAT.skinNeonSuit;
+    visorMat = MAT.skinNeonVisor;
+  } else if (skinId === 'emerald') {
+    suitMat = MAT.skinEmeraldSuit;
+    vestMat = MAT.skinEmeraldVest;
+    helmetMat = MAT.skinEmeraldSuit;
+    visorMat = MAT.skinEmeraldVisor;
+  } else if (skinId === 'solar') {
+    suitMat = MAT.skinSolarSuit;
+    vestMat = MAT.skinSolarVest;
+    helmetMat = MAT.skinSolarVest;
+    visorMat = MAT.skinSolarVisor;
+  }
 
   const leftLeg = new THREE.Mesh(GEO.box, suitMat);
   leftLeg.scale.set(0.24, 0.62, 0.26);
@@ -275,11 +330,13 @@ export function createSoldierMesh(isElite = false) {
   helmet.position.set(0, 1.50, 0);
   root.add(helmet);
 
-  if (isElite) {
-    const visor = new THREE.Mesh(GEO.box, MAT.eliteVisor);
+  if (visorMat) {
+    const visor = new THREE.Mesh(GEO.box, visorMat);
     visor.scale.set(0.32, 0.1, 0.18);
     visor.position.set(0, 1.44, -0.15);
     root.add(visor);
+  }
+  if (isElite) {
     root.scale.setScalar(1.22);
   }
 
@@ -299,15 +356,21 @@ export function createSoldierMesh(isElite = false) {
   return root;
 }
 
-export function createMechMesh() {
+export function createMechMesh(mechSkinId = 'default') {
   const root = new THREE.Group();
+  const armorMat =
+    mechSkinId === 'crimson'
+      ? MAT.mechCrimsonArmor
+      : mechSkinId === 'cobalt'
+      ? MAT.mechCobaltArmor
+      : MAT.mechArmor;
 
-  const leftLeg = new THREE.Mesh(GEO.box, MAT.mechArmor);
+  const leftLeg = new THREE.Mesh(GEO.box, armorMat);
   leftLeg.scale.set(0.58, 1.25, 0.65);
   leftLeg.position.set(-0.58, 0.62, 0);
   root.add(leftLeg);
 
-  const rightLeg = new THREE.Mesh(GEO.box, MAT.mechArmor);
+  const rightLeg = new THREE.Mesh(GEO.box, armorMat);
   rightLeg.scale.set(0.58, 1.25, 0.65);
   rightLeg.position.set(0.58, 0.62, 0);
   root.add(rightLeg);
@@ -317,7 +380,7 @@ export function createMechMesh() {
   pelvis.position.set(0, 1.35, 0);
   root.add(pelvis);
 
-  const body = new THREE.Mesh(GEO.box, MAT.mechArmor);
+  const body = new THREE.Mesh(GEO.box, armorMat);
   body.scale.set(1.85, 1.4, 1.35);
   body.position.set(0, 2.2, 0);
   root.add(body);

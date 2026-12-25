@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 00.03.02
+Date: 2026-12-24
+
+### Changes
+- Added Screen Wake Lock (`navigator.wakeLock`) so mobile screens stay awake while actively playing, and automatically release the lock when paused, on menus, or after a run ends.
+
 ## Version 00.03.01
 Date: 2026-12-24
 

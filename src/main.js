@@ -31,6 +31,33 @@ let lastRunStage = save.highestStage;
 let activeShopTab = 'combat';
 let toastTimeout = null;
 let activePopups = 0;
+let wakeLock = null;
+
+async function acquireWakeLock() {
+  if (!('wakeLock' in navigator) || document.hidden) return;
+  if (wakeLock && !wakeLock.released) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => {
+      wakeLock = null;
+    });
+  } catch {
+    // Browser policy or Low Power Mode may deny wake lock; fail silently
+  }
+}
+
+function releaseWakeLock() {
+  if (wakeLock) {
+    wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && game.state === 'playing') {
+    acquireWakeLock();
+  }
+});
 
 const ui = {
   popupLayer: $('popup-layer'),
@@ -320,6 +347,7 @@ function hideAllOverlays() {
 }
 
 function showMenu() {
+  releaseWakeLock();
   hideAllOverlays();
   ui.hud.classList.add('hidden');
   ui.menuOverlay.classList.remove('hidden');
@@ -407,6 +435,7 @@ const game = new BridgeBlitzGame($('game-canvas'), {
 
   onAutoPause() {
     if (game.state === 'playing') {
+      releaseWakeLock();
       game.setPaused(true);
       ui.pauseOverlay.classList.remove('hidden');
     }
@@ -414,15 +443,18 @@ const game = new BridgeBlitzGame($('game-canvas'), {
 
   onTogglePause() {
     if (game.state === 'playing') {
+      releaseWakeLock();
       game.setPaused(true);
       ui.pauseOverlay.classList.remove('hidden');
     } else if (game.state === 'paused') {
       game.setPaused(false);
+      acquireWakeLock();
       ui.pauseOverlay.classList.add('hidden');
     }
   },
 
   onRunEnd(res) {
+    releaseWakeLock();
     save.coins += res.coinsEarned;
     if (res.mode === 'stage' && res.victory && res.stageNum >= save.highestStage) {
       save.highestStage = res.stageNum + 1;
@@ -468,6 +500,7 @@ function startMode(mode, stageNum) {
   ui.hud.classList.remove('hidden');
   const activeBoosters = consumeRunBoosters(save);
   game.startRun(mode, stageNum, getPlayerModifiers(save, activeBoosters));
+  acquireWakeLock();
 }
 
 // Event Listeners
@@ -518,6 +551,7 @@ ui.btnMute.addEventListener('click', () => toggleMute());
 
 ui.btnPause.addEventListener('click', () => {
   if (game.state === 'playing') {
+    releaseWakeLock();
     game.setPaused(true);
     ui.pauseOverlay.classList.remove('hidden');
   }
@@ -526,6 +560,7 @@ ui.btnPause.addEventListener('click', () => {
 ui.btnResume.addEventListener('click', () => {
   ui.pauseOverlay.classList.add('hidden');
   game.setPaused(false);
+  acquireWakeLock();
 });
 
 ui.btnRestart.addEventListener('click', () => startMode(lastRunMode, lastRunStage));

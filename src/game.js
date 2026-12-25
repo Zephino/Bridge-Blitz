@@ -18,6 +18,7 @@ import {
   createMechCrateMesh,
   createBarrelMesh,
   createWeaponBubbleMesh,
+  createRailCardMesh,
   createTelegraphMesh,
   createOrbitalBeamMesh,
   createBulletMesh,
@@ -52,6 +53,7 @@ export class BridgeBlitzGame {
       crates: [],
       barrels: [],
       bubbles: [],
+      railCards: [],
       bullets: [],
       particles: [],
       telegraphs: [],
@@ -189,7 +191,7 @@ export class BridgeBlitzGame {
   }
 
   clearWorld() {
-    for (const list of [this.entities.gates, this.entities.crates, this.entities.barrels, this.entities.bubbles]) {
+    for (const list of [this.entities.gates, this.entities.crates, this.entities.barrels, this.entities.bubbles, this.entities.railCards]) {
       for (const item of list) disposeDynamicTextures(item.mesh);
     }
     for (const p of this.entities.particles) {
@@ -207,6 +209,7 @@ export class BridgeBlitzGame {
     this.entities.crates = [];
     this.entities.barrels = [];
     this.entities.bubbles = [];
+    this.entities.railCards = [];
     this.entities.bullets = [];
     this.entities.particles = [];
     this.entities.telegraphs = [];
@@ -262,6 +265,8 @@ export class BridgeBlitzGame {
     this.waveTimer = 0.8;
     this.gateTimer = 2.6;
     this.featureTimer = 5.0;
+    this.railTimer = 3.8;
+    this.waveCounter = 0;
     this.perkTimer = this.modifiers.perkIntervalSec || 28;
     this.bossSpawned = false;
     this.bossEntity = null;
@@ -491,7 +496,37 @@ export class BridgeBlitzGame {
   // --- Spawners ---
 
   spawnZombieWave() {
+    this.waveCounter += 1;
     const diff = this.getDifficultyScale();
+
+    // Every 3rd wave: tight Gun-Run style Crimson Carpet Horde down the center!
+    if (this.waveCounter % 3 === 0) {
+      const cols = 6;
+      const rows = Math.min(6, 3 + Math.floor(diff * 0.8));
+      const hp = 15 * diff;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const mesh = createZombieMesh('carpet');
+          const x = -2.25 + c * 0.9;
+          const z = BRIDGE.SPAWN_Z - r * 1.15;
+          mesh.position.set(x, 0, z);
+          this.worldGroup.add(mesh);
+          this.entities.zombies.push({
+            mesh,
+            kind: 'carpet',
+            hp,
+            maxHp: hp,
+            speed: 0.95 * this.stageConfig.zombieSpeed,
+            radius: 0.48,
+            coinValue: 2,
+            scoreValue: 14,
+            hitFlash: 0,
+          });
+        }
+      }
+      return;
+    }
+
     const laneChoice = Math.random();
     let minX = -BRIDGE.PLAYABLE_HALF_X + 0.4;
     let maxX = BRIDGE.PLAYABLE_HALF_X - 0.4;
@@ -684,6 +719,48 @@ export class BridgeBlitzGame {
       maxHp: hp,
       radius: mesh.userData.radius,
     });
+  }
+
+  // Gun-Run inspired Side Rail Conveyor Cards (Left blue +1 stack, Right gold Jackpot gear!)
+  spawnSideRailCards() {
+    const diff = this.getDifficultyScale();
+
+    // Left rail: chain of 4-5 shoot-to-claim blue +1 cards
+    const leftX = -BRIDGE.HALF_WIDTH + 1.0;
+    const chainCount = 4 + Math.floor(Math.random() * 2);
+    const cardHp = Math.round(28 * Math.min(diff, 4));
+    for (let i = 0; i < chainCount; i++) {
+      const mesh = createRailCardMesh(false, '+1', cardHp);
+      mesh.position.set(leftX, 0, BRIDGE.SPAWN_Z - i * 3.1);
+      this.worldGroup.add(mesh);
+      this.entities.railCards.push({
+        mesh,
+        isJackpot: false,
+        rewardSquad: 1,
+        hp: cardHp,
+        maxHp: cardHp,
+        radius: mesh.userData.radius,
+      });
+    }
+
+    // Right rail: 55% chance to spawn a high-HP Gold Jackpot Gear Pedestal (+15 / +25 / +50 / +99!)
+    if (Math.random() < 0.55) {
+      const rightX = BRIDGE.HALF_WIDTH - 1.2;
+      const tierRoll = Math.random();
+      const bonus = tierRoll < 0.45 ? 12 : tierRoll < 0.8 ? 25 : tierRoll < 0.95 ? 50 : 99;
+      const jackHp = Math.round((160 + bonus * 8) * Math.min(diff, 4.5));
+      const mesh = createRailCardMesh(true, `+${bonus}`, jackHp);
+      mesh.position.set(rightX, 0, BRIDGE.SPAWN_Z - 3.5);
+      this.worldGroup.add(mesh);
+      this.entities.railCards.push({
+        mesh,
+        isJackpot: true,
+        rewardSquad: bonus,
+        hp: jackHp,
+        maxHp: jackHp,
+        radius: mesh.userData.radius,
+      });
+    }
   }
 
   // --- Combat & Firing ---
@@ -1115,6 +1192,12 @@ export class BridgeBlitzGame {
         this.featureTimer = 8.2;
         this.spawnFeatureLane();
       }
+
+      this.railTimer -= dt;
+      if (this.railTimer <= 0) {
+        this.railTimer = 6.8;
+        this.spawnSideRailCards();
+      }
     }
 
     // Update Bullets & Collisions
@@ -1231,7 +1314,42 @@ export class BridgeBlitzGame {
         }
       }
 
-      // 5. Check Shootable Math Gates (#84 ascending pitch!)
+      // 5. Check Side Rail Conveyor Cards (+1 blue stack & Gold Jackpot Gear Pedestals)
+      if (!consumed && this.state === 'playing') {
+        for (let ri = this.entities.railCards.length - 1; ri >= 0; ri--) {
+          const rc = this.entities.railCards[ri];
+          const dx = bx - rc.mesh.position.x;
+          const dz = bz - rc.mesh.position.z;
+          if (dx * dx + dz * dz <= rc.radius * rc.radius) {
+            rc.hp -= b.damage * (this.modifiers.objDamageMult || 1);
+            rc.mesh.userData.updateHp(rc.hp);
+            rc.mesh.scale.set(1.06, 1.06, 1.06);
+            sfx.playHit();
+            consumed = true;
+            if (rc.hp <= 0) {
+              const pos = rc.mesh.position;
+              this.squadCount = Math.min(250, this.squadCount + rc.rewardSquad);
+              this.syncSoldierMeshes();
+              this.spawnParticles(pos.x, 1.5, pos.z, rc.isJackpot ? 0xffe047 : 0x38c8ff, rc.isJackpot ? 24 : 10, rc.isJackpot ? 10 : 6);
+              this.emitPopup(pos.x, 2.5, pos.z, `+${rc.rewardSquad} SQUAD!`, rc.isJackpot ? 'crit' : 'pos');
+              if (rc.isJackpot) {
+                sfx.playPowerup();
+                this.addShake(0.35, 0.35);
+                this.coinsEarned += Math.round(rc.rewardSquad * 2 * this.modifiers.coinMult * (this.modifiers.crateCoinMult || 1));
+                this.callbacks.onToast?.(`⚙ GEAR JACKPOT! +${rc.rewardSquad} SOLDIERS!`);
+              } else {
+                sfx.playGateTick(3, true);
+              }
+              disposeDynamicTextures(rc.mesh);
+              this.worldGroup.remove(rc.mesh);
+              this.entities.railCards.splice(ri, 1);
+            }
+            break;
+          }
+        }
+      }
+
+      // 6. Check Shootable Math Gates (#84 ascending pitch!)
       if (!consumed && this.state === 'playing') {
         for (const g of this.entities.gates) {
           if (g.triggered || g.op !== 'add') continue;
@@ -1373,6 +1491,20 @@ export class BridgeBlitzGame {
         disposeDynamicTextures(bub.mesh);
         this.worldGroup.remove(bub.mesh);
         this.entities.bubbles.splice(i, 1);
+      }
+    }
+
+    // Update Side Rail Conveyor Cards
+    for (let i = this.entities.railCards.length - 1; i >= 0; i--) {
+      const rc = this.entities.railCards[i];
+      rc.mesh.position.z += scrollSpeed * dt;
+      rc.mesh.userData.gear.rotation.y += dt * (rc.isJackpot ? 3.5 : 2.2);
+      rc.mesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 14));
+
+      if (rc.mesh.position.z > BRIDGE.DESPAWN_Z) {
+        disposeDynamicTextures(rc.mesh);
+        this.worldGroup.remove(rc.mesh);
+        this.entities.railCards.splice(i, 1);
       }
     }
 

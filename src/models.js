@@ -8,6 +8,7 @@ const GEO = {
   sphere: new THREE.SphereGeometry(0.5, 12, 10),
   cone: new THREE.ConeGeometry(0.5, 1, 8),
   plane: new THREE.PlaneGeometry(1, 1),
+  ring: new THREE.RingGeometry(0.32, 0.44, 16),
 };
 
 const MAT = {
@@ -81,6 +82,10 @@ const MAT = {
 
   guardrail: new THREE.MeshStandardMaterial({ color: 0x5c6670, roughness: 0.55, metalness: 0.4 }),
   curb: new THREE.MeshStandardMaterial({ color: 0x8d959c, roughness: 0.85 }),
+  footRingGreen: new THREE.MeshBasicMaterial({ color: 0x5eff7a, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }),
+  footRingGold: new THREE.MeshBasicMaterial({ color: 0xffe047, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }),
+  brassGear: new THREE.MeshStandardMaterial({ color: 0xc9963b, metalness: 0.6, roughness: 0.35 }),
+  carpetZombie: new THREE.MeshStandardMaterial({ color: 0xc9242b, roughness: 0.75 }),
 };
 
 function makeRoadTexture() {
@@ -228,6 +233,29 @@ export function createEnvironment(scene, hemiLight, sunLight) {
     envGroup.add(b);
   }
 
+  // Giant floating brass clockwork gears for Sky Clockwork biome
+  const gearsGroup = new THREE.Group();
+  const gears = [];
+  for (let i = 0; i < 8; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const g = new THREE.Group();
+    const r = 4.2 + (i % 3) * 2.1;
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(r, 0.55, 8, 18), MAT.brassGear);
+    g.add(wheel);
+    for (let t = 0; t < 8; t++) {
+      const a = (t / 8) * Math.PI * 2;
+      const spoke = new THREE.Mesh(GEO.box, MAT.brassGear);
+      spoke.scale.set(r * 1.9, 0.5, 0.4);
+      spoke.rotation.z = a;
+      g.add(spoke);
+    }
+    g.position.set(side * (16 + (i % 3) * 7), 4 + (i % 4) * 4, -15 - i * 13);
+    gearsGroup.add(g);
+    gears.push({ mesh: g, speed: (i % 2 === 0 ? 1 : -1) * (0.35 + (i % 3) * 0.15) });
+  }
+  gearsGroup.visible = false;
+  envGroup.add(gearsGroup);
+
   scene.add(envGroup);
 
   return {
@@ -247,6 +275,7 @@ export function createEnvironment(scene, hemiLight, sunLight) {
       waterMat.color.setHex(biome.waterTint);
       deckMat.color.setHex(biome.deckTint);
       cityMat.color.setHex(biome.cityColor);
+      gearsGroup.visible = Boolean(biome.showGears);
     },
     update(dt, scrollSpeed) {
       roadTex.offset.y -= (scrollSpeed * dt) / 10.7;
@@ -255,6 +284,11 @@ export function createEnvironment(scene, hemiLight, sunLight) {
         p.position.z += scrollSpeed * dt;
         if (p.position.z > 26) {
           p.position.z -= postCount * postSpacing;
+        }
+      }
+      if (gearsGroup.visible) {
+        for (const g of gears) {
+          g.mesh.rotation.z += g.speed * dt;
         }
       }
     },
@@ -352,6 +386,12 @@ export function createSoldierMesh(isElite = false, skinId = 'default') {
   muzzle.visible = false;
   root.add(muzzle);
 
+  // Glowing tactical selection ring at soldier's feet (Gun Run style)
+  const footRing = new THREE.Mesh(GEO.ring, isElite ? MAT.footRingGold : MAT.footRingGreen);
+  footRing.rotation.x = -Math.PI / 2;
+  footRing.position.y = 0.04;
+  root.add(footRing);
+
   root.userData = { leftLeg, rightLeg, muzzle, flashTimer: 0, phase: Math.random() * Math.PI * 2, isElite };
   return root;
 }
@@ -426,6 +466,7 @@ export function createZombieMesh(kind = 'runner') {
   const isBrute = kind === 'brute';
   const isShield = kind === 'shield';
   const isExploder = kind === 'exploder';
+  const isCarpet = kind === 'carpet';
 
   const scale = isBoss
     ? 3.1
@@ -435,12 +476,16 @@ export function createZombieMesh(kind = 'runner') {
     ? 1.25
     : isExploder
     ? 1.2
+    : isCarpet
+    ? 0.88
     : 0.92 + Math.random() * 0.16;
 
   const skinMat = isBoss
     ? MAT.bossSkin
     : isExploder
     ? MAT.exploderGlow
+    : isCarpet
+    ? MAT.carpetZombie
     : Math.random() > 0.5
     ? MAT.zombieSkinA
     : MAT.zombieSkinB;
@@ -451,6 +496,8 @@ export function createZombieMesh(kind = 'runner') {
       ? MAT.bruteArmor
       : isExploder
       ? MAT.exploderGlow
+      : isCarpet
+      ? MAT.carpetZombie
       : clothesPool[Math.floor(Math.random() * clothesPool.length)];
 
   const leftLeg = new THREE.Mesh(GEO.box, clothesMat);
@@ -805,6 +852,78 @@ export function createWeaponBubbleMesh(weaponId, hp) {
   updateHp(hp);
 
   group.userData = { updateHp, gunGroup, radius: 1.55 };
+  return group;
+}
+
+export function createRailCardMesh(isJackpot, rewardLabel, hp) {
+  const group = new THREE.Group();
+
+  // Spinning brass gear pedestal underneath (Gun Run style!)
+  const gear = new THREE.Mesh(GEO.cyl, MAT.brassGear);
+  gear.scale.set(isJackpot ? 2.6 : 1.7, 0.35, isJackpot ? 2.6 : 1.7);
+  gear.position.y = 0.22;
+  group.add(gear);
+
+  // Card plaque with bold +1 / +25 / +99 text + HP counter
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const cardMat = new THREE.MeshBasicMaterial({ map: tex });
+  const sideMat = new THREE.MeshStandardMaterial({
+    color: isJackpot ? 0xf5b72b : 0x1e90ff,
+    roughness: 0.35,
+    metalness: 0.25,
+  });
+
+  const w = isJackpot ? 2.35 : 1.55;
+  const h = isJackpot ? 2.25 : 1.55;
+  const card = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, 0.38),
+    [sideMat, sideMat, sideMat, sideMat, cardMat, sideMat]
+  );
+  card.position.y = h * 0.5 + 0.42;
+  group.add(card);
+
+  function updateHp(curHp) {
+    ctx.clearRect(0, 0, 256, 256);
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    if (isJackpot) {
+      grad.addColorStop(0, '#ffe45e');
+      grad.addColorStop(1, '#e69500');
+    } else {
+      grad.addColorStop(0, '#36b8ff');
+      grad.addColorStop(1, '#1264d8');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    ctx.strokeStyle = isJackpot ? '#fff7c2' : '#b8f0ff';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, 242, 242);
+
+    ctx.font = '900 94px Impact, "Arial Black", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = '#111';
+    ctx.strokeText(rewardLabel, 128, 102);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(rewardLabel, 128, 102);
+
+    ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+    ctx.lineWidth = 9;
+    ctx.strokeText(String(Math.max(0, Math.ceil(curHp))), 128, 198);
+    ctx.fillStyle = isJackpot ? '#fff2a6' : '#d6f5ff';
+    ctx.fillText(String(Math.max(0, Math.ceil(curHp))), 128, 198);
+    tex.needsUpdate = true;
+  }
+
+  updateHp(hp);
+  group.userData = { updateHp, gear, radius: isJackpot ? 1.45 : 1.05 };
   return group;
 }
 

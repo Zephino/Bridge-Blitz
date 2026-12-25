@@ -1,5 +1,16 @@
 # Changelog
 
+## Version 00.04.00
+Date: 2026-12-24
+
+### Changes
+- **Side Rail Conveyor Cards (Gun Run Inspired):**
+  - Left edge of the bridge now spawns rhythmic chains of shoot-to-claim blue `+1` cards mounted on spinning brass gears—rake down the rail to rapidly stack soldiers!
+  - Right edge spawns high-HP gold **Gear Jackpot Pedestals** (`+12`, `+25`, `+50`, up to `+99` soldiers + bonus coins) that erupt in golden shockwaves when shattered.
+- **Crimson Carpet Horde Waves:** Every 3rd wave spawns a dense, shoulder-to-shoulder crimson swarm marching down the center of the bridge.
+- **Tactical Ground Rings:** Added crisp glowing green ground rings beneath regular soldiers (and gold rings beneath Elite Soldiers) so your squad formation pops clearly against the deck.
+- **6th Biome — Sky Clockwork:** Added a bright sky-bridge biome flanked by giant rotating brass clockwork gears.
+
 ## Version 00.03.02
 Date: 2026-12-24
 

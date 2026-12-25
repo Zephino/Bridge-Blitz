@@ -1,4 +1,4 @@
-export const GAME_VERSION = '00.03.02';
+export const GAME_VERSION = '00.04.00';
 
 export const BRIDGE = {
   WIDTH: 11.2,
@@ -80,6 +80,21 @@ export const BIOMES = [
     waterTint: 0x9ad4f5,
     deckTint: 0xdcf0ff,
     cityColor: 0x85a9c4,
+  },
+  {
+    id: 'clockwork',
+    name: 'SKY CLOCKWORK',
+    sky: 0xd8e2ec,
+    fog: 0xd8e2ec,
+    fogDensity: 0.0078,
+    hemiSky: 0xffffff,
+    hemiGround: 0x8c7b68,
+    sunColor: 0xfff3d6,
+    sunIntensity: 1.25,
+    waterTint: 0xeaf2fa,
+    deckTint: 0xe6e4df,
+    cityColor: 0x9e8868,
+    showGears: true,
   },
 ];
 

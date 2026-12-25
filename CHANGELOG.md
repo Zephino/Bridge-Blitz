@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 00.01.02
+Date: 2026-12-24
+
+### Changes
+- Added `LICENSE` (Copyright © 2026 Zephino, All Rights Reserved) matching Zephino's other games, plus `CREDITS.md` for third-party MIT libraries (Three.js, Vite).
+- Added copyright notice to the main menu.
+
 ## Version 00.01.01
 Date: 2026-12-24
 

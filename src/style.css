@@ -378,6 +378,12 @@ body {
   color: var(--muted);
 }
 
+.copyright-note {
+  margin-top: 10px;
+  font-size: 11px;
+  color: rgba(158, 179, 201, 0.72);
+}
+
 /* Shop */
 .shop-panel {
   text-align: left;
